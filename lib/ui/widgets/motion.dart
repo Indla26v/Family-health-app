@@ -5,11 +5,18 @@ import 'package:flutter/material.dart';
 bool reduceMotion(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
 const kEaseOut = Curves.easeOutCubic;
+const kPageMotion = Duration(milliseconds: 220);
 
-/// Fades and lifts its child into place when first shown. [index] staggers a list:
-/// each item starts a little after the previous one (capped, so long lists don't drag).
+AnimationStyle sheetMotion(BuildContext context) => reduceMotion(context)
+    ? AnimationStyle.noAnimation
+    : const AnimationStyle(
+        duration: Duration(milliseconds: 240),
+        reverseDuration: Duration(milliseconds: 200),
+      );
+
+/// Fades and lifts its child into place when first shown.
 class FadeSlideIn extends StatefulWidget {
-  const FadeSlideIn({super.key, required this.child, this.index = 0, this.offset = 18});
+  const FadeSlideIn({super.key, required this.child, this.index = 0, this.offset = 6});
   final Widget child;
   final int index;
   final double offset;
@@ -20,18 +27,17 @@ class FadeSlideIn extends StatefulWidget {
 
 class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStateMixin {
   // The stagger delay is the start of an Interval, so no timers are involved.
-  static const _runMs = 460;
-  late final int _delayMs = 40 * widget.index.clamp(0, 8);
+  static const _runMs = 200;
+  late final int _delayMs = 20 * widget.index.clamp(0, 2);
   late final AnimationController _c = AnimationController(vsync: this, duration: Duration(milliseconds: _delayMs + _runMs));
   late final Animation<double> _t = CurvedAnimation(parent: _c, curve: Interval(_delayMs / (_delayMs + _runMs), 1, curve: kEaseOut));
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_c.status != AnimationStatus.dismissed) return;
     if (reduceMotion(context)) {
       _c.value = 1;
-    } else {
+    } else if (_c.status == AnimationStatus.dismissed) {
       _c.forward();
     }
   }
@@ -53,10 +59,15 @@ class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStat
       );
 }
 
-/// Wraps each item of a column/list in a staggered [FadeSlideIn]. Spacers are left alone.
+/// Staggers the first three items without delaying the rest of the list.
 List<Widget> staggered(List<Widget> items) {
   var i = 0;
-  return [for (final w in items) w is SizedBox && w.child == null ? w : FadeSlideIn(index: i++, child: w)];
+  return [
+    for (final w in items)
+      i >= 3 || (w is SizedBox && w.child == null)
+          ? w
+          : FadeSlideIn(index: i++, child: w),
+  ];
 }
 
 /// Shrinks slightly while pressed, then springs back: tactile feedback for cards.
@@ -84,8 +95,8 @@ class _PressableState extends State<Pressable> {
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
         scale: _down ? widget.scale : 1,
-        duration: Duration(milliseconds: _down ? 90 : 220),
-        curve: _down ? Curves.easeOut : Curves.easeOutBack,
+        duration: Duration(milliseconds: _down ? 85 : 140),
+        curve: kEaseOut,
         child: widget.child,
       ),
     );
@@ -103,12 +114,19 @@ class FadeIndexedStack extends StatefulWidget {
 }
 
 class _FadeIndexedStackState extends State<FadeIndexedStack> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 280), value: 1);
+  late final AnimationController _c = AnimationController(vsync: this, duration: kPageMotion, value: 1);
+  late final Animation<double> _fade = _c.drive(CurveTween(curve: kEaseOut));
 
   @override
   void didUpdateWidget(FadeIndexedStack old) {
     super.didUpdateWidget(old);
     if (old.index != widget.index && !reduceMotion(context)) _c.forward(from: 0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (reduceMotion(context)) _c.value = 1;
   }
 
   @override
@@ -119,12 +137,11 @@ class _FadeIndexedStackState extends State<FadeIndexedStack> with SingleTickerPr
 
   @override
   Widget build(BuildContext context) {
-    final t = CurvedAnimation(parent: _c, curve: kEaseOut);
     return FadeTransition(
-      opacity: t,
+      opacity: _fade,
       child: AnimatedBuilder(
-        animation: t,
-        builder: (_, child) => Transform.translate(offset: Offset(0, (1 - t.value) * 10), child: child),
+        animation: _fade,
+        builder: (_, child) => Transform.translate(offset: Offset(0, (1 - _fade.value) * 6), child: child),
         child: IndexedStack(index: widget.index, children: [for (var i = 0; i < widget.children.length; i++) TickerMode(enabled: i == widget.index, child: widget.children[i])]),
       ),
     );
@@ -134,14 +151,22 @@ class _FadeIndexedStackState extends State<FadeIndexedStack> with SingleTickerPr
 /// Page push: the new page fades in while sliding up a touch; the old one dims back.
 class FadeSlidePageTransitionsBuilder extends PageTransitionsBuilder {
   const FadeSlidePageTransitionsBuilder();
+
+  @override
+  Duration get transitionDuration => kPageMotion;
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 180);
+
   @override
   Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
-    final inT = CurvedAnimation(parent: animation, curve: kEaseOut, reverseCurve: Curves.easeInCubic);
-    final outT = CurvedAnimation(parent: secondaryAnimation, curve: kEaseOut);
+    if (reduceMotion(context)) return child;
+    final inT = animation.drive(CurveTween(curve: kEaseOut));
+    final outT = secondaryAnimation.drive(CurveTween(curve: kEaseOut));
     return FadeTransition(
-      opacity: Tween<double>(begin: 1, end: .6).animate(outT),
+      opacity: Tween<double>(begin: 1, end: .8).animate(outT),
       child: SlideTransition(
-        position: Tween<Offset>(begin: const Offset(0, .04), end: Offset.zero).animate(inT),
+        position: Tween<Offset>(begin: const Offset(0, .018), end: Offset.zero).animate(inT),
         child: FadeTransition(opacity: inT, child: child),
       ),
     );

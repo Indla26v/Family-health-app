@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../data/catalog.dart';
 import '../../data/models.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'reading_history.dart';
 import 'today.dart';
 
@@ -275,7 +276,7 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
               ]),
               const SizedBox(height: 12),
               AnimatedSwitcher(
-                duration: const Duration(milliseconds: 150),
+                duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 150),
                 child: Row(key: ValueKey('${info?.word}$bad'), children: [
                   if (info != null) StatusPill.info(info) else StatusPill(label: bad ? 'Check the numbers' : 'Enter a value', tone: bad ? 'warn' : 'muted'),
                   const SizedBox(width: 12),

@@ -702,7 +702,7 @@ class PageBody extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(kSide, 8, kSide, padBottom),
               itemCount: children.length,
               separatorBuilder: (_, _) => SizedBox(height: spacing),
-              itemBuilder: (_, i) => FadeSlideIn(index: i, child: children[i]),
+              itemBuilder: (_, i) => i < 3 ? FadeSlideIn(index: i, child: children[i]) : children[i],
             ),
           ),
           if (bottom != null)

@@ -12,13 +12,13 @@ import '../../data/models.dart';
 import '../../data/reading_metric.dart';
 import '../../data/store.dart';
 import '../widgets/common.dart';
+import '../widgets/health_filters.dart';
 import '../widgets/motion.dart';
 import '../widgets/pill_menu.dart';
 import '../widgets/trend_card.dart';
 import 'arrange_cards.dart';
 import 'diabetes_detail.dart';
 import 'cult_fit.dart';
-import 'log_reading.dart';
 import 'reading_history.dart';
 import 'test_trend.dart';
 import 'today.dart';
@@ -48,108 +48,456 @@ class HealthScreen extends StatefulWidget {
   State<HealthScreen> createState() => _HealthScreenState();
 }
 
-class _HealthScreenState extends State<HealthScreen> {
+class _HealthScreenState extends State<HealthScreen>
+    with SingleTickerProviderStateMixin {
+  final search = TextEditingController();
+  final _bloodScroll = ScrollController(keepScrollOffset: false);
+  final _cultScroll = ScrollController(keepScrollOffset: false);
+  ScrollController get resultsScroll => cult ? _cultScroll : _bloodScroll;
+  String get query => search.text.trim().toLowerCase();
   String period = 'all';
+  HealthDateRange? customRange;
   bool cult = false;
+  late final _filterMotion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 150),
+    value: 1,
+  );
+  late final _filterOpacity = _filterMotion.drive(
+    Tween<double>(begin: .65, end: 1).chain(CurveTween(curve: kEaseOut)),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (reduceMotion(context)) _filterMotion.value = 1;
+  }
+
+  @override
+  void dispose() {
+    search.dispose();
+    _bloodScroll.dispose();
+    _cultScroll.dispose();
+    _filterMotion.dispose();
+    super.dispose();
+  }
+
+  void _showTopResults() {
+    if (resultsScroll.hasClients) resultsScroll.jumpTo(0);
+  }
+
+  Future<void> _selectPeriod(String value, List<int> years) async {
+    FocusScope.of(context).unfocus();
+    if (value != 'custom') {
+      if (value == period) return;
+      _showTopResults();
+      setState(() => period = value);
+      if (!reduceMotion(context)) _filterMotion.forward(from: 0);
+      return;
+    }
+    final today = DateUtils.dateOnly(DateTime.now());
+    final initial =
+        customRange ??
+        HealthDateRange(
+          DateTime(today.year, today.month, today.day - 30),
+          today,
+        );
+    final range = await pickHealthDateRange(
+      context,
+      initial: initial,
+      firstDate: DateTime(
+        min(1900, min(initial.start.year, years.lastOrNull ?? 1900)),
+      ),
+      lastDate: DateTime(
+        max(today.year, max(initial.end.year, years.firstOrNull ?? today.year)),
+        12,
+        31,
+      ),
+    );
+    if (!mounted || range == null) return;
+    _showTopResults();
+    setState(() {
+      customRange = range;
+      period = 'custom';
+    });
+    if (!reduceMotion(context)) _filterMotion.forward(from: 0);
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = watchStore(context);
     final people = s.visibleMembers;
     // The person picked in the header, else whoever uses this phone.
-    final m = people.firstWhere((x) => x.id == s.selectedId, orElse: () => people.firstWhere((x) => x.id == s.currentUser.id, orElse: () => people.first));
-    // Years with results, newest first; each can be picked on its own.
+    final m = people.firstWhere(
+      (x) => x.id == s.selectedId,
+      orElse: () => people.firstWhere(
+        (x) => x.id == s.currentUser.id,
+        orElse: () => people.first,
+      ),
+    );
+    final labs = s.labs
+        .where((row) => row.memberId == m.id && row.confirmed)
+        .toList();
+    final vitals = s.vitals.where((row) => row.memberId == m.id).toList();
+    // Share the period across both tabs, including years with only one kind of data.
     final years = ({
-      for (final l in s.labs) if (l.memberId == m.id && l.confirmed) l.date.year,
-      for (final v in s.vitals) if (v.memberId == m.id) v.at.year,
-    }.toList()..sort((a, b) => b - a)).map((y) => '$y').toList();
-    final key = period == '1y' || years.contains(period) ? period : 'all';
-    final from = Span.of(key);
-    final conds = byUserOrder(m.conditions.where((id) => id != 'bp').map(conditionById), (c) => 'cond:${c.id}', (c) => c.en, s.prefs.healthOrder);
+      for (final row in labs) row.date.year,
+      for (final row in vitals) row.at.year,
+    }.toList()..sort((a, b) => b - a));
+    final key =
+        period == 'custom' ||
+            period == '1y' ||
+            years.contains(int.tryParse(period))
+        ? period
+        : 'all';
+    final range = key == 'custom' ? customRange : null;
+    final from = range == null
+        ? Span.of(key)
+        : Span(range.startAt, range.endBefore);
+    final labSpan = range == null ? from : Span(range.start, range.dayAfterEnd);
+
+    return Column(
+      children: [
+        ScreenHeader(
+          title: tr('Health'),
+          big: true,
+          trailing: headerActions(
+            MemberPicker(
+              members: people,
+              selectedId: m.id,
+              onSelect: s.selectMember,
+            ),
+          ),
+        ),
+        HealthDataTabs(
+          cult: cult,
+          onChanged: (value) {
+            if (value == cult) return;
+            FocusScope.of(context).unfocus();
+            _filterMotion.value = 1;
+            setState(() => cult = value);
+          },
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(kSide, 4, kSide, 0),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              return Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: search,
+                      onChanged: (_) {
+                        _showTopResults();
+                        setState(() {});
+                      },
+                      textInputAction: TextInputAction.search,
+                      onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                      decoration: InputDecoration(
+                        hintText: 'Search',
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                        ),
+                        prefixIcon: Icon(
+                          Icons.search_rounded,
+                          size: 19,
+                          color: context.c.textSecondary,
+                        ),
+                        prefixIconConstraints: const BoxConstraints(
+                          minWidth: 38,
+                        ),
+                        suffixIcon: search.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Clear search',
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                                onPressed: () {
+                                  search.clear();
+                                  _showTopResults();
+                                  setState(() {});
+                                },
+                              ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: min(200, box.maxWidth * .48),
+                    ),
+                    child: PillMenu<String>(
+                      label: 'Time period',
+                      icon: Icons.calendar_today_outlined,
+                      options: [
+                        ('all', 'All time'),
+                        ('1y', '12 months'),
+                        for (final year in years) ('$year', '$year'),
+                        ('custom', 'Custom range'),
+                      ],
+                      value: key,
+                      onSelected: (value) => _selectPeriod(value, years),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        if (range != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(kSide, 6, kSide, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '${_rangeBoundary(range.start, range.startTime)} – ${_rangeBoundary(range.end, range.endTime)}',
+                style: TextStyle(fontSize: 13, color: context.c.textSecondary),
+              ),
+            ),
+          ),
+        Expanded(
+          child: FadeTransition(
+            opacity: _filterOpacity,
+            child: AnimatedSwitcher(
+              key: ValueKey(m.id),
+              duration: reduceMotion(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
+              switchInCurve: kEaseOut,
+              transitionBuilder: _fadeAndLift,
+              layoutBuilder: (current, previous) => Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (final child in previous)
+                    ExcludeFocus(
+                      child: ExcludeSemantics(
+                        child: IgnorePointer(child: child),
+                      ),
+                    ),
+                  ?current,
+                ],
+              ),
+              child: KeyedSubtree(
+                key: ValueKey(cult),
+                child: cult
+                    ? CultFitPanel(
+                        member: m,
+                        query: query,
+                        scrollController: resultsScroll,
+                        allRows: s
+                            .readingsFor(m.id, ReadingMetric.weight)
+                            .where((row) => row.cultFit != null)
+                            .toList(),
+                        includesDate: from.has,
+                      )
+                    : _bloodData(
+                        context,
+                        s,
+                        m,
+                        labs,
+                        vitals.isNotEmpty,
+                        from,
+                        labSpan,
+                      ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static Widget _fadeAndLift(Widget child, Animation<double> animation) =>
+      FadeTransition(
+        opacity: animation,
+        child: AnimatedBuilder(
+          animation: animation,
+          builder: (context, child) => Transform.translate(
+            offset: Offset(0, (1 - animation.value) * 6),
+            child: child,
+          ),
+          child: child,
+        ),
+      );
+
+  String _rangeBoundary(DateTime date, TimeOfDay? time) =>
+      time == null ? fmtDate(date) : '${fmtDate(date)} ${time.format(context)}';
+
+  Widget _bloodData(
+    BuildContext context,
+    AppStore s,
+    Member m,
+    List<LabResult> labs,
+    bool hasVitals,
+    Span from,
+    Span labSpan,
+  ) {
+    final searching = query.isNotEmpty;
+    final testsInPeriod = {
+      for (final row in labs)
+        if (labSpan.has(row.date)) row.testKey,
+    };
+    final labKeys = {for (final row in labs) row.testKey};
+    final allConditions = m.conditions
+        .where((id) => id != 'bp')
+        .map(conditionById)
+        .toList();
+    final conds = byUserOrder(
+      allConditions.where(
+        (condition) =>
+            matchesHealthSearch(query, [condition.en, condition.te]) ||
+            (condition.id != 'diabetes' && _matchesTest(condition.keyTest)),
+      ),
+      (c) => 'cond:${c.id}',
+      (c) => c.en,
+      s.prefs.healthOrder,
+    );
+    final skip = {
+      for (final cd in conds)
+        if (cd.id != 'diabetes' &&
+            cd.keyTest != null &&
+            labKeys.contains(cd.keyTest))
+          cd.keyTest!,
+    };
+    final tests = byUserOrder(
+      labKeys
+          .difference(skip)
+          .where(_matchesTest)
+          .map(testByKey)
+          .whereType<TestDef>(),
+      (t) => 'test:${t.key}',
+      (t) => t.name,
+      s.prefs.healthOrder,
+    );
+    final shown = tests
+        .where((test) => testsInPeriod.contains(test.key))
+        .toList();
     final readings = {
       for (final metric in ReadingMetric.values)
-        metric: s.readingsFor(m.id, metric).where((row) => from.has(row.at)).toList(),
+        if (matchesHealthSearch(query, _readingNames(metric)))
+          metric: s
+              .readingsFor(m.id, metric)
+              .where((row) => from.has(row.at))
+              .toList(),
     };
-    final checks = s.checkupsOf(m.id);
+    final hasReadings = readings.values.any((rows) => rows.isNotEmpty);
+    final checks = kCheckupsEnabled ? s.checkupsOf(m.id) : const <Checkup>[];
 
-    return Column(children: [
-      ScreenHeader(title: tr('Health'), big: true, trailing: headerActions(MemberPicker(members: people, selectedId: m.id, onSelect: s.selectMember))),
-      HealthDataTabs(cult: cult, onChanged: (value) => setState(() => cult = value)),
-      if (cult) Expanded(child: CultFitPanel(key: ValueKey(m.id), member: m)) else Expanded(
-        child: ListView(padding: const EdgeInsets.fromLTRB(kSide, 8, kSide, 108), children: staggered([
-          Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              PillMenu<String>(
-                label: 'Time period',
-                icon: Icons.calendar_today_outlined,
-                options: [
-                  ('all', 'All time'),
-                  ('1y', '12 months'),
-                  for (final year in years) (year, year),
-                ],
-                value: key,
-                onSelected: (value) => setState(() => period = value),
-              ),
-              Tooltip(
-                message: 'Reading history',
-                child: TextLink('History', icon: Icons.history_rounded, onTap: () => pushPage(context, ReadingHistoryScreen(memberId: m.id))),
-              ),
-              Tooltip(
-                message: 'Log reading',
-                child: TextLink('Log', icon: Icons.add_rounded, onTap: () => pushPage(context, LogReadingScreen(memberId: m.id))),
-              ),
-            ],
+    return ListView(
+      controller: resultsScroll,
+      padding: const EdgeInsets.fromLTRB(kSide, 12, kSide, 108),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: [
+        if (searching && !hasReadings && conds.isEmpty && shown.isEmpty)
+          const SurfaceCard(
+            child: Text('No health data matches your search in this period.'),
           ),
-          const SizedBox(height: 16),
-          if (conds.isEmpty && s.healthTestKeysOf(m.id).isEmpty && !s.vitals.any((v) => v.memberId == m.id))
-            SurfaceCard(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (!searching && allConditions.isEmpty && labs.isEmpty && !hasVitals)
+          SurfaceCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text('No results yet for ${m.name}', style: AppText.title),
                 const SizedBox(height: 12),
-                BigButton(label: 'Upload a report', icon: Icons.upload_rounded, onTap: () => pushPage(context, UploadScreen(memberId: m.id))),
-              ]),
+                BigButton(
+                  label: 'Upload a report',
+                  icon: Icons.upload_rounded,
+                  onTap: () => pushPage(context, UploadScreen(memberId: m.id)),
+                ),
+              ],
             ),
-          const SectionTitle('Home readings'),
+          ),
+        if (!searching || hasReadings) ...[
+          SectionTitle(
+            'Home readings',
+            action: 'History',
+            onAction: () =>
+                pushPage(context, ReadingHistoryScreen(memberId: m.id)),
+          ),
           const SizedBox(height: 8),
-          if (readings.values.every((rows) => rows.isEmpty))
-            SurfaceCard(child: Text(from.isAll ? 'No home readings yet.' : 'No home readings in this period.'))
+          if (!hasReadings)
+            SurfaceCard(
+              child: Text(
+                from.isAll
+                    ? 'No home readings yet.'
+                    : 'No home readings in this period.',
+              ),
+            )
           else
-            CardColumn(children: [
-              for (final entry in readings.entries)
-                if (entry.value.isNotEmpty) vitalTrendCard(context, m, entry.key, entry.value),
-            ]),
-          if (conds.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            const SectionTitle('Conditions'),
-            const SizedBox(height: 8),
-            CardColumn(children: [for (final cd in conds) _ConditionCard(store: s, member: m, def: cd, from: from)]),
-          ],
+            CardColumn(
+              children: [
+                for (final entry in readings.entries)
+                  if (entry.value.isNotEmpty)
+                    vitalTrendCard(context, m, entry.key, entry.value),
+              ],
+            ),
+        ],
+        if (conds.isNotEmpty) ...[
           const SizedBox(height: 16),
-          _AllTests(store: s, member: m, from: from, skip: {for (final cd in conds) if (cd.id != 'diabetes' && cd.keyTest != null && s.resultsOf(m.id, cd.keyTest!).isNotEmpty) cd.keyTest!}),
-          if (kCheckupsEnabled) ...[
+          const SectionTitle('Conditions'),
+          const SizedBox(height: 8),
+          CardColumn(
+            children: [
+              for (final cd in conds)
+                _ConditionCard(store: s, member: m, def: cd, from: labSpan),
+            ],
+          ),
+        ],
+        if (shown.isNotEmpty || (!searching && tests.isNotEmpty)) ...[
+          const SizedBox(height: 16),
+          _AllTests(
+            store: s,
+            member: m,
+            from: labSpan,
+            tests: shown,
+            otherTests: skip.isNotEmpty,
+            hidden: searching ? 0 : tests.length - shown.length,
+          ),
+        ],
+        if (kCheckupsEnabled && !searching) ...[
           const SizedBox(height: 4),
           const SectionTitle('Check-ups'),
           const SizedBox(height: 8),
           if (checks.isEmpty)
-            SurfaceCard(child: Text('No check-ups listed.', style: TextStyle(fontSize: 15, color: context.c.textSecondary)))
+            SurfaceCard(
+              child: Text(
+                'No check-ups listed.',
+                style: TextStyle(fontSize: 15, color: context.c.textSecondary),
+              ),
+            )
           else
             SurfaceCard(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(children: [
-                for (var i = 0; i < checks.length; i++) ...[
-                  if (i > 0) const Divider1(),
-                  CheckupRow(checkup: checks[i]),
+              child: Column(
+                children: [
+                  for (var i = 0; i < checks.length; i++) ...[
+                    if (i > 0) const Divider1(),
+                    CheckupRow(checkup: checks[i]),
+                  ],
                 ],
-              ]),
+              ),
             ),
-          ],
-        ])),
-      ),
-    ]);
+        ],
+      ],
+    );
   }
+
+  bool _matchesTest(String? key) {
+    final test = key == null ? null : testByKey(key);
+    return test != null &&
+        matchesHealthSearch(query, [test.name, test.key, ...test.aliases]);
+  }
+
+  Iterable<String> _readingNames(ReadingMetric metric) => [
+    metric.label,
+    tr(metric.label),
+    ...switch (metric) {
+      ReadingMetric.bp => ['BP'],
+      ReadingMetric.fasting => ['FBS', 'blood sugar'],
+      ReadingMetric.post => ['PPBS', 'blood sugar'],
+      _ => <String>[],
+    },
+  ];
 }
 
 /// Status of a check-up: Due now / Done / due month.
@@ -317,28 +665,47 @@ class CardColumn extends StatelessWidget {
 
 /// Every other test with confirmed results (the ones not already shown as a condition).
 class _AllTests extends StatelessWidget {
-  const _AllTests({required this.store, required this.member, required this.skip, this.from = const Span()});
+  const _AllTests({
+    required this.store,
+    required this.member,
+    required this.tests,
+    required this.otherTests,
+    required this.hidden,
+    required this.from,
+  });
   final AppStore store;
   final Member member;
-  final Set<String> skip;
+  final List<TestDef> tests;
+  final bool otherTests;
+  final int hidden;
   final Span from;
   @override
   Widget build(BuildContext context) {
-    final mine = store.healthTestKeysOf(member.id).difference(skip)
-      ..removeWhere((key) => store.resultsOf(member.id, key).isEmpty);
-    List<TestDef> tests(Iterable<String> keys) => byUserOrder(keys.map(testByKey).whereType<TestDef>(), (t) => 'test:${t.key}', (t) => t.name, store.prefs.healthOrder);
-    final shown = tests(mine.where((key) => store.resultsOf(member.id, key).any((r) => from.has(r.date))));
-    final hidden = tests(mine).length - shown.length;
-    if (shown.isEmpty && hidden == 0) return const SizedBox();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SectionTitle(skip.isEmpty ? 'All tests' : 'Other tests', action: 'Arrange', onAction: () => pushPage(context, ArrangeCardsScreen(memberId: member.id))),
-      if (hidden > 0)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
-          child: Text('$hidden ${hidden == 1 ? 'test has' : 'tests have'} no results in this period', style: TextStyle(fontSize: 13, color: context.c.textSecondary)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionTitle(
+          otherTests ? 'Other tests' : 'All tests',
+          action: 'Arrange',
+          onAction: () =>
+              pushPage(context, ArrangeCardsScreen(memberId: member.id)),
         ),
-      const SizedBox(height: 8),
-      CardColumn(children: [for (final t in shown) labTrendCard(context, store, member, t, from: from)]),
-    ]);
+        if (hidden > 0)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
+            child: Text(
+              '$hidden ${hidden == 1 ? 'test has' : 'tests have'} no results in this period',
+              style: TextStyle(fontSize: 13, color: context.c.textSecondary),
+            ),
+          ),
+        const SizedBox(height: 8),
+        CardColumn(
+          children: [
+            for (final t in tests)
+              labTrendCard(context, store, member, t, from: from),
+          ],
+        ),
+      ],
+    );
   }
 }

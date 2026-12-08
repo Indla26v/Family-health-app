@@ -140,7 +140,7 @@ class _ReportPreviewState extends State<ReportPreview> {
         height: widget.height,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(20)),
-        child: AnimatedSwitcher(duration: const Duration(milliseconds: 250), child: KeyedSubtree(key: ValueKey('$loading${bytes != null}'), child: body)),
+        child: AnimatedSwitcher(duration: reduceMotion(context) ? Duration.zero : kPageMotion, child: KeyedSubtree(key: ValueKey('$loading${bytes != null}'), child: body)),
       ),
     );
   }

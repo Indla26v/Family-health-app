@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:family_health/core/strings.dart';
 import 'package:family_health/core/theme.dart';
 import 'package:family_health/data/models.dart';
+import 'package:family_health/data/cult_fit.dart';
 import 'package:family_health/data/store.dart';
 import 'package:family_health/services/app_update.dart';
 import 'package:family_health/ui/screens/diabetes_detail.dart';
@@ -125,6 +126,104 @@ void main() {
       await mount(t, page, width: 320, height: 700, scale: 1.4, brightness: Brightness.dark);
       expect(t.takeException(), isNull);
     }
+  });
+
+  testWidgets('Health searches lab aliases and Cult Fit measurements', (t) async {
+    final date = DateTime(2026, 8, 1, 10);
+    store.addVital(sugar('fast', 99, at: date));
+    store.addCultMeasurement('son', CultMeasurement(date, {'Weight': 72.25, 'BMI': 22.3}));
+    store.labs.add(LabResult(
+      id: 'hb', memberId: 'son', testKey: 'hb', value: 14, unit: 'g/dL',
+      date: date, docId: 'report', lab: 'Example Lab',
+    ));
+    await mount(t, const HealthScreen(), width: 320, height: 700, scale: 1.4);
+    expect(find.byTooltip('Log reading'), findsNothing);
+    await t.enterText(find.byType(TextField), 'Hemoglobin');
+    await t.pumpAndSettle();
+    expect(find.text('Haemoglobin'), findsOneWidget);
+    expect(find.text('Fasting glucose'), findsNothing);
+
+    await t.tap(find.text('Cult Fit data'));
+    await t.pumpAndSettle();
+    expect(find.text('No Cult Fit measurements match your search in this period.'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'BMI');
+    await t.pumpAndSettle();
+    expect(find.text('BMI'), findsWidgets);
+    expect(find.text('22.3 kg/m²'), findsWidgets);
+    await t.tap(find.byTooltip('Clear search'));
+    await t.pumpAndSettle();
+    expect(find.text('Latest scan'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Health tab transitions keep search fixed and respect reduced motion', (t) async {
+    for (final reducedMotion in [false, true]) {
+      await mount(t, HealthScreen(key: ValueKey(reducedMotion)), reducedMotion: reducedMotion);
+      final searchField = find.byType(TextField);
+      final searchPosition = t.getTopLeft(searchField);
+      await t.tap(find.text('Cult Fit data'));
+      await t.pump();
+      final switcher = t.widget<AnimatedSwitcher>(find.byType(AnimatedSwitcher));
+      expect(switcher.duration, reducedMotion ? Duration.zero : const Duration(milliseconds: 200));
+      await t.pump(const Duration(milliseconds: 70));
+      expect(t.getTopLeft(searchField), searchPosition);
+      expect(find.text('No Cult Fit scans for Son yet'), findsOneWidget);
+      await t.tap(find.text('Blood data'));
+      await t.pumpAndSettle();
+      expect(find.text('No Cult Fit scans for Son yet'), findsNothing);
+      expect(t.getTopLeft(searchField), searchPosition);
+      expect(t.takeException(), isNull);
+    }
+  });
+
+  testWidgets('Health custom range applies dates and includes the selected end minute', (t) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
+    final startBeforeEdit = DateTime(today.year, today.month, today.day - 30);
+    store.addVital(sugar('old', 77, at: DateTime(today.year, today.month, today.day - 2)));
+    store.addVital(sugar('early', 88, at: yesterday));
+    store.addVital(sugar('match', 99, at: today.add(const Duration(minutes: 9, seconds: 30))));
+    store.addVital(sugar('after', 110, at: today.add(const Duration(minutes: 10))));
+    store.addCultMeasurement('son', CultMeasurement(yesterday, {'Weight': 72.25}));
+    await mount(t, const HealthScreen(), width: 320, height: 700, scale: 1.3);
+    await t.tap(find.byTooltip('Time period'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Custom range'));
+    await t.pumpAndSettle();
+
+    await t.tap(find.text(fmtDate(startBeforeEdit)));
+    await t.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    await t.tap(find.byTooltip('Switch to input'));
+    await t.pumpAndSettle();
+    final dateDialog = find.byType(DatePickerDialog);
+    final localizations = MaterialLocalizations.of(t.element(dateDialog));
+    await t.enterText(
+      find.descendant(of: dateDialog, matching: find.byType(TextField)),
+      localizations.formatCompactDate(yesterday),
+    );
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+
+    await t.tap(find.text('Set time').last);
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Switch to text input mode'));
+    await t.pumpAndSettle();
+    final fields = find.descendant(of: find.byType(TimePickerDialog), matching: find.byType(TextField));
+    await t.enterText(fields.first, '12');
+    await t.enterText(fields.last, '09');
+    await t.tap(find.text('AM').last);
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Apply range'));
+    await t.pumpAndSettle();
+    final card = t.widget<TrendCard>(find.byType(TrendCard).first);
+    expect(card.points.map((point) => point.value), orderedEquals([88, 99]));
+
+    await t.tap(find.text('Cult Fit data'));
+    await t.pumpAndSettle();
+    expect(find.text('1 scan'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets(
@@ -371,11 +470,11 @@ void main() {
   );
 
   testWidgets(
-    'saving fasting and post-meal sugar immediately updates Health without reports',
+    'saving fasting and post-meal sugar from Today updates Health without reports',
     (t) async {
-      await mount(t, const HealthScreen());
+      await mount(t, const TodayScreen());
       for (final (value, after) in [('99', false), ('145', true)]) {
-        await t.tap(find.byTooltip('Log reading'));
+        await t.tap(find.text('Log reading'));
         await t.pumpAndSettle();
         await t.tap(find.text('Sugar'));
         await t.pumpAndSettle();
@@ -394,6 +493,7 @@ void main() {
         await t.pumpAndSettle();
         expect(find.byType(LogReadingScreen), findsNothing);
       }
+      await mount(t, const HealthScreen());
       final cards = t.widgetList<TrendCard>(find.byType(TrendCard)).toList();
       expect(
         cards.map((c) => c.title),
@@ -424,6 +524,7 @@ void main() {
     'home-only glucose appears in detail chart with time and no source-report link',
     (t) async {
       store.addVital(sugar('fast', 99));
+      settleStore();
       await mount(t, const TestTrendScreen(memberId: 'son', testKey: 'fbs'));
       final series = t
           .widget<TrendChart>(find.byType(TrendChart))
@@ -442,6 +543,7 @@ void main() {
     t,
   ) async {
     store.addVital(sugar('post', 145, after: true));
+    settleStore();
     await mount(t, const DiabetesDetailScreen(memberId: 'son'), height: 1600);
     expect(find.text('Daily sugar'), findsOneWidget);
     expect(find.text('Glucose readings'), findsOneWidget);

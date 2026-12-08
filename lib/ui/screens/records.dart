@@ -173,6 +173,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
                     onPressed: () => showModalBottomSheet<void>(
                       context: context,
                       showDragHandle: true,
+                      sheetAnimationStyle: sheetMotion(context),
                       builder: (sheetContext) => SafeArea(
                         child: StatefulBuilder(builder: (context, refreshFilters) {
                           void update(VoidCallback change) {

@@ -32,6 +32,7 @@ class _HomeShellState extends State<HomeShell> {
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      sheetAnimationStyle: sheetMotion(context),
       builder: (ctx) {
         Widget item(IconData icon, String label, String hint, Widget Function() page) => ListTile(
           minTileHeight: 64,
@@ -70,7 +71,7 @@ class _HomeShellState extends State<HomeShell> {
       for (final p in [TodayScreen(onSeeRecords: () => setState(() => tab = 2)), const HealthScreen(), const RecordsScreen(), const FamilyScreen()]) SyncRefresh(child: p),
     ];
     final review = s.reviewCount;
-    final dur = reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 240);
+    final dur = reduceMotion(context) ? Duration.zero : kPageMotion;
     final dockSlot = tab < 2 ? tab : tab + 1;
 
     Widget navItem(int i, IconData off, IconData on, String label, {int badge = 0}) {

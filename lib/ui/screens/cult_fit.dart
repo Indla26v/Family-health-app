@@ -6,76 +6,72 @@ import '../../core/theme.dart';
 import '../../data/catalog.dart';
 import '../../data/cult_fit.dart';
 import '../../data/models.dart';
-import '../../data/reading_metric.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../widgets/health_filters.dart';
+import '../widgets/pill_menu.dart';
 import '../widgets/motion.dart';
 import '../widgets/trend_card.dart' show fmtLongDate;
 import 'today.dart' show pushPage;
 import 'upload.dart';
 
-/// Switches the Health tab between lab/home readings and Cult Fit scans:
-/// folder-style tabs where the chosen one is raised, outlined and opens into
-/// the page below, and the other sits behind it.
 class HealthDataTabs extends StatelessWidget {
-  const HealthDataTabs({super.key, required this.cult, required this.onChanged});
+  const HealthDataTabs({
+    super.key,
+    required this.cult,
+    required this.onChanged,
+  });
   final bool cult;
   final ValueChanged<bool> onChanged;
-
-  static const _tabs = [('Blood data', '🩸'), ('Cult Fit data', '💪')];
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final index = cult ? 1 : 0;
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          const side = 8.0;
-          // Art, gap and label grow with the text size (Large text, Telugu).
-          final scaler = MediaQuery.textScalerOf(context);
-          final height = max(92.0, scaler.scale(34 * 1.1 * 1.08) + scaler.scale(16 * 1.2) + 26);
-          final tabW = min((box.maxWidth - 2 * side) / _tabs.length, 260.0);
-          return TweenAnimationBuilder<double>(
-            tween: Tween(end: index.toDouble()),
-            duration: reduceMotion(context) ? Duration.zero : const Duration(milliseconds: 280),
-            curve: Curves.easeOutCubic,
-            builder: (context, at, _) => CustomPaint(
-              painter: _FolderTabsPainter(
-                count: _tabs.length,
-                at: at,
-                left: side,
-                tabWidth: tabW,
-                page: c.bg,
-                behind: Color.lerp(c.bg, c.surface, .7)!,
-                edge: c.border,
-                outline: c.text.withValues(alpha: .78),
-              ),
-              child: SizedBox(
-                height: height,
-                child: Row(
-                  children: [
-                    const SizedBox(width: side),
-                    for (var i = 0; i < _tabs.length; i++)
-                      SizedBox(
-                        width: tabW,
-                        child: _FolderTab(label: _tabs[i].$1, art: _tabs[i].$2, selected: i == index, onTap: () => onChanged(i == 1)),
-                      ),
-                  ],
-                ),
+      padding: const EdgeInsets.fromLTRB(6, 0, 6, 5),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 448),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: c.border)),
+            ),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _HealthTab(
+                      label: 'Blood data',
+                      selected: !cult,
+                      onTap: () => onChanged(false),
+                    ),
+                  ),
+                  Expanded(
+                    child: _HealthTab(
+                      label: 'Cult Fit data',
+                      selected: cult,
+                      onTap: () => onChanged(true),
+                    ),
+                  ),
+                ],
               ),
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
 }
 
-class _FolderTab extends StatelessWidget {
-  const _FolderTab({required this.label, required this.art, required this.selected, required this.onTap});
-  final String label, art;
+class _HealthTab extends StatelessWidget {
+  const _HealthTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+  final String label;
   final bool selected;
   final VoidCallback onTap;
 
@@ -85,40 +81,38 @@ class _FolderTab extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: label,
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 10, 22, 8),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedScale(
-                scale: selected ? 1.08 : .94,
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutBack,
-                child: Opacity(
-                  opacity: selected ? 1 : .8,
-                  child: Text(art, style: const TextStyle(fontSize: 34, height: 1.1)),
-                ),
-              ),
-              const SizedBox(height: 6),
-              FittedBox(
-                fit: BoxFit.scaleDown,
+      child: Material(
+        color: selected ? c.bg : c.surface,
+        animationDuration: reduceMotion(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 160),
+        shape: _HealthTabShape(
+          topInset: selected ? 1 : 4,
+          side: BorderSide(
+            color: selected ? c.textSecondary : c.border,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 70),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+              child: Center(
+                heightFactor: 1,
                 child: Text(
                   label,
-                  maxLines: 1,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 16,
-                    height: 1.2,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
                     color: selected ? c.text : c.textSecondary,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    fontSize: 14,
                   ),
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -126,105 +120,99 @@ class _FolderTab extends StatelessWidget {
   }
 }
 
-/// Paints the tab shapes: every tab as a soft card behind the baseline, then
-/// the chosen one at [at] (a tab index, fractional while it slides) filled
-/// with the page colour so it opens into the content, with a dark outline
-/// whose bottom corners flare out into the baseline.
-class _FolderTabsPainter extends CustomPainter {
-  _FolderTabsPainter({
-    required this.count,
-    required this.at,
-    required this.left,
-    required this.tabWidth,
-    required this.page,
-    required this.behind,
-    required this.edge,
-    required this.outline,
-  });
-  final int count;
-  final double at, left, tabWidth;
-  final Color page, behind, edge, outline;
+/// The outline is open at the bottom so the tab meets the shared baseline.
+class _HealthTabShape extends ShapeBorder {
+  const _HealthTabShape({required this.topInset, required this.side});
 
-  static const _slant = 16.0, _round = 20.0, _flare = 14.0;
+  final double topInset;
+  final BorderSide side;
 
-  /// The tab outline from bottom-left to bottom-right. With [flare] the bottom
-  /// corners curve outwards into the baseline; without it they stop at the base.
-  Path _tab(double x0, double h, {required bool flare}) {
-    final x1 = x0 + tabWidth;
-    double leftAt(double y) => x0 + _slant * (h - y) / h;
-    double rightAt(double y) => x1 - _slant * (h - y) / h;
-    final p = Path();
-    if (flare) {
-      p
-        ..moveTo(x0 - _flare, h)
-        ..quadraticBezierTo(x0, h, leftAt(h - _flare), h - _flare);
-    } else {
-      p.moveTo(x0, h);
-    }
-    p
-      ..lineTo(leftAt(_round), _round)
-      ..quadraticBezierTo(x0 + _slant, 0, x0 + _slant + _round, 0)
-      ..lineTo(x1 - _slant - _round, 0)
-      ..quadraticBezierTo(x1 - _slant, 0, rightAt(_round), _round);
-    if (flare) {
-      p
-        ..lineTo(rightAt(h - _flare), h - _flare)
-        ..quadraticBezierTo(x1, h, x1 + _flare, h);
-    } else {
-      p.lineTo(x1, h);
-    }
-    return p;
+  Path _outline(Rect rect) {
+    final left = rect.left + .75;
+    final right = rect.right - .75;
+    final top = rect.top + topInset;
+    final bottom = rect.bottom;
+    final slope = min(22.0, rect.width * .13);
+
+    return Path()
+      ..moveTo(left, bottom)
+      ..cubicTo(
+        left + slope * .45,
+        bottom,
+        left + slope * .45,
+        bottom - 8,
+        left + slope * .57,
+        bottom - 15,
+      )
+      ..lineTo(left + slope, top + 15)
+      ..cubicTo(
+        left + slope * 1.1,
+        top + 5,
+        left + slope * 1.46,
+        top,
+        left + slope * 2,
+        top,
+      )
+      ..lineTo(right - slope * 2, top)
+      ..cubicTo(
+        right - slope * 1.46,
+        top,
+        right - slope * 1.1,
+        top + 5,
+        right - slope,
+        top + 15,
+      )
+      ..lineTo(right - slope * .57, bottom - 15)
+      ..cubicTo(
+        right - slope * .45,
+        bottom - 8,
+        right - slope * .45,
+        bottom,
+        right,
+        bottom,
+      );
   }
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final h = size.height;
-    final base = h - .75;
-    final hair = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = edge;
+  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
 
-    // Tabs behind: soft fill, hairline edge, stepping down a little.
-    for (var i = 0; i < count; i++) {
-      canvas.save();
-      canvas.translate(0, 4);
-      final p = _tab(left + i * tabWidth + 4, base - 4, flare: false);
-      canvas.drawPath(Path.from(p)..close(), Paint()..color = behind);
-      canvas.drawPath(p, hair);
-      canvas.restore();
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      _outline(rect)..close();
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      getOuterPath(rect, textDirection: textDirection);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    if (side.style == BorderStyle.solid) {
+      canvas.drawPath(_outline(rect), side.toPaint());
     }
+  }
 
-    // Baseline the content hangs from.
-    canvas.drawLine(Offset(0, base), Offset(size.width, base), hair);
+  @override
+  ShapeBorder scale(double t) =>
+      _HealthTabShape(topInset: topInset * t, side: side.scale(t));
 
-    // The chosen tab: page-coloured so it opens into the content below.
-    final sel = _tab(left + at * tabWidth, base, flare: true);
-    canvas.drawPath(Path.from(sel)..close(), Paint()..color = page);
-    canvas.drawRect(Rect.fromLTRB(left + at * tabWidth - _flare, base - .5, left + (at + 1) * tabWidth + _flare, h), Paint()..color = page);
-    canvas.drawPath(
-      sel,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..strokeJoin = StrokeJoin.round
-        ..color = outline,
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) {
+    if (a is! _HealthTabShape) return super.lerpFrom(a, t);
+    return _HealthTabShape(
+      topInset: a.topInset + (topInset - a.topInset) * t,
+      side: BorderSide.lerp(a.side, side, t),
     );
   }
 
   @override
-  bool shouldRepaint(_FolderTabsPainter o) =>
-      o.at != at ||
-      o.tabWidth != tabWidth ||
-      o.left != left ||
-      o.page != page ||
-      o.behind != behind ||
-      o.edge != edge ||
-      o.outline != outline ||
-      o.count != count;
-}
+  bool operator ==(Object other) =>
+      other is _HealthTabShape &&
+      topInset == other.topInset &&
+      side == other.side;
 
-// ───────────────────────────── Dashboard ─────────────────────────────
+  @override
+  int get hashCode => Object.hash(topInset, side);
+}
 
 /// Composition segments: water, fat, protein, minerals. Colours are the
 /// validated categorical slots 1–4 (light / dark steps), always shown with a
@@ -262,8 +250,19 @@ String _when(BuildContext context, DateTime d) => '${fmtLongDate(d)}, ${TimeOfDa
 /// The Health tab's Cult Fit view: the latest scan read at a glance, what
 /// changed since the one before, and every number's trend over time.
 class CultFitPanel extends StatefulWidget {
-  const CultFitPanel({super.key, required this.member});
+  const CultFitPanel({
+    super.key,
+    required this.member,
+    required this.query,
+    required this.allRows,
+    required this.includesDate,
+    required this.scrollController,
+  });
   final Member member;
+  final String query;
+  final List<Vital> allRows;
+  final bool Function(DateTime) includesDate;
+  final ScrollController scrollController;
   @override
   State<CultFitPanel> createState() => _CultFitPanelState();
 }
@@ -289,18 +288,44 @@ class _CultFitPanelState extends State<CultFitPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final rows = watchStore(context).readingsFor(widget.member.id, ReadingMetric.weight).where((v) => v.cultFit != null).toList();
-    if (rows.isEmpty) {
+    final rows = widget.allRows.where((row) => widget.includesDate(row.at)).toList();
+    if (widget.query.isNotEmpty) {
+      final matches = [
+        for (final name in cultUnits.keys)
+          if (matchesHealthSearch(widget.query, [name, cultMetric(name).label]) &&
+              rows.any((row) => _v(row, name) != null))
+            name,
+      ];
       return ListView(
+        controller: widget.scrollController,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.fromLTRB(kSide, 12, kSide, 108),
         children: [
-          EmptyState(
-            icon: Icons.fitness_center_rounded,
-            message: 'No Cult Fit scans for ${widget.member.name} yet',
-            detail: 'In the Cult Fit app, open a Smart Scale measurement and share or download its report PDF, then import it here.',
-            buttonLabel: 'Import Cult Fit PDF',
-            onButton: _import,
-          ),
+          if (matches.isEmpty)
+            const SurfaceCard(child: Text('No Cult Fit measurements match your search in this period.'))
+          else
+            _TrendExplorer(
+              rows: rows, field: field, searchFields: matches,
+              color: widget.member.color, onField: (value) => setState(() => field = value),
+            ),
+        ],
+      );
+    }
+    if (rows.isEmpty) {
+      return ListView(
+        controller: widget.scrollController,
+        padding: const EdgeInsets.fromLTRB(kSide, 12, kSide, 108),
+        children: [
+          if (widget.allRows.isNotEmpty)
+            const SurfaceCard(child: Text('No Cult Fit measurements in this period.'))
+          else
+            EmptyState(
+              icon: Icons.fitness_center_rounded,
+              message: 'No Cult Fit scans for ${widget.member.name} yet',
+              detail: 'In the Cult Fit app, open a Smart Scale measurement and share or download its report PDF, then import it here.',
+              buttonLabel: 'Import Cult Fit PDF',
+              onButton: _import,
+            ),
         ],
       );
     }
@@ -308,8 +333,10 @@ class _CultFitPanelState extends State<CultFitPanel> {
     final prev = rows.length > 1 ? rows[rows.length - 2] : null;
     final f = latest.cultFit!;
     return ListView(
+      controller: widget.scrollController,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(kSide, 10, kSide, 108),
-      children: staggered([
+      children: [
         _ScanBar(latest: latest, count: rows.length, onImport: _import),
         const SizedBox(height: 12),
         _ScoreCard(fields: f),
@@ -339,7 +366,7 @@ class _CultFitPanelState extends State<CultFitPanel> {
         const SectionTitle('Scan history'),
         const SizedBox(height: 8),
         _History(rows: rows),
-      ]),
+      ],
     );
   }
 }
@@ -1186,15 +1213,19 @@ class _RatingsCard extends StatelessWidget {
 
 /// One metric over time: a chip row picks it, the chart and summary follow.
 class _TrendExplorer extends StatelessWidget {
-  const _TrendExplorer({required this.rows, required this.field, required this.color, required this.onField});
+  const _TrendExplorer({
+    required this.rows, required this.field, required this.color,
+    required this.onField, this.searchFields,
+  });
   final List<Vital> rows;
+  final List<String>? searchFields;
   final String field;
   final Color color;
   final ValueChanged<String> onField;
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final fields = [
+    final fields = searchFields ?? [
       for (final f in _trendFields)
         if (rows.any((r) => _v(r, f) != null)) f,
     ];
@@ -1229,6 +1260,18 @@ class _TrendExplorer extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (searchFields != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: PillMenu<String>(
+                label: 'Measurement',
+                icon: Icons.timeline,
+                options: [for (final name in fields) (name, cultMetric(name).label)],
+                value: current,
+                onSelected: onField,
+              ),
+            )
+          else
           SizedBox(
             height: 40,
             child: ListView.separated(
@@ -1271,6 +1314,7 @@ class _TrendExplorer extends StatelessWidget {
               children: [
                 TrendChart(
                   key: ValueKey(current),
+                  animateLine: searchFields == null,
                   series: [ChartSeries(pts, color, name: m.label)],
                   unit: m.unit,
                   decimals: m.decimals,

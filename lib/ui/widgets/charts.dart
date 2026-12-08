@@ -9,6 +9,7 @@ import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../data/store.dart';
 import 'common.dart';
+import 'motion.dart';
 import 'pill_menu.dart';
 
 /// One plotted value, traceable back to its source report.
@@ -119,6 +120,7 @@ class TrendChart extends StatefulWidget {
     this.periods = const [Period.all],
     this.periodLabelOf,
     this.cutoffOf,
+    this.animateLine = true,
   });
   final List<ChartSeries> series;
   final ChartBand? band;
@@ -130,6 +132,7 @@ class TrendChart extends StatefulWidget {
   final void Function(ChartPoint)? onViewReport;
   final bool showPeriods;
   final double height;
+  final bool animateLine;
   final Period initial;
   final List<Period> periods;
   final String Function(Period)? periodLabelOf;
@@ -140,7 +143,27 @@ class TrendChart extends StatefulWidget {
 }
 
 class _TrendChartState extends State<TrendChart>
-    with AutomaticKeepAliveClientMixin<TrendChart> {
+    with AutomaticKeepAliveClientMixin<TrendChart>, SingleTickerProviderStateMixin {
+  late final _reveal = AnimationController(
+    vsync: this, duration: const Duration(milliseconds: 300),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.animateLine || reduceMotion(context) || !widget.series.any((series) => series.points.length > 1)) {
+      _reveal.value = 1;
+    } else if (_reveal.status == AnimationStatus.dismissed) {
+      _reveal.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _reveal.dispose();
+    super.dispose();
+  }
+
   @override
   bool get wantKeepAlive => true;
 
@@ -315,11 +338,14 @@ class _TrendChartState extends State<TrendChart>
                 TextButton(onPressed: view != _fullView ? () => setState(() => view = _fullView) : null, child: const Text('Reset view')),
               ]),
               Stack(children: [
-                CustomPaint(
-                  size: Size(box.maxWidth, widget.height + _scrubH),
-                  painter: _ChartPainter(
-                    geo: geo, pal: c, sel: cur, dragX: dragX, chartH: widget.height,
-                    bands: bands, target: widget.targetLine, targetLabel: widget.targetLabel, decimals: widget.decimals,
+                RepaintBoundary(
+                  child: CustomPaint(
+                    size: Size(box.maxWidth, widget.height + _scrubH),
+                    painter: _ChartPainter(
+                      geo: geo, pal: c, sel: cur, dragX: dragX, chartH: widget.height,
+                      bands: bands, target: widget.targetLine, targetLabel: widget.targetLabel, decimals: widget.decimals,
+                      reveal: _reveal,
+                    ),
                   ),
                 ),
                 Positioned(
@@ -520,7 +546,9 @@ class _Geo {
 const _scrubH = 40.0;
 
 class _ChartPainter extends CustomPainter {
-  _ChartPainter({required this.geo, required this.pal, required this.sel, required this.dragX, required this.chartH, required this.bands, required this.target, required this.targetLabel, required this.decimals});
+  _ChartPainter({required this.geo, required this.pal, required this.sel, required this.dragX, required this.chartH, required this.bands, required this.target, required this.targetLabel, required this.decimals, required this.reveal})
+      : super(repaint: reveal);
+  final Animation<double> reveal;
   final _Geo geo;
   final AppPalette pal;
   final (int, int)? sel;
@@ -584,6 +612,7 @@ class _ChartPainter extends CustomPainter {
           ..strokeWidth = 1.5,
       );
     }
+    final lineReveal = kEaseOut.transform(reveal.value);
     for (final (seriesIndex, series) in geo.series.indexed) {
       if (series.points.isEmpty) continue;
       if (geo.style == _ChartStyle.line) {
@@ -596,7 +625,12 @@ class _ChartPainter extends CustomPainter {
             path.lineTo(x, y);
           }
         }
+        canvas.save();
+        if (lineReveal < 1) {
+          canvas.clipRect(Rect.fromLTRB(plot.left, plot.top, plot.left + plot.width * lineReveal, plot.bottom));
+        }
         canvas.drawPath(path, Paint()..color = series.color..style = PaintingStyle.stroke..strokeWidth = 2.5..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+        canvas.restore();
       }
       for (final (index, point) in series.points.indexed) {
         if (!geo.showsDate(point.date)) continue;
