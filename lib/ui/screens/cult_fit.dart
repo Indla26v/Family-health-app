@@ -94,21 +94,24 @@ class _HealthTab extends StatelessWidget {
           ),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 70),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-              child: Center(
-                heightFactor: 1,
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: selected ? c.text : c.textSecondary,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    fontSize: 14,
+        child: Ink(
+          decoration: selected ? BoxDecoration(gradient: AppPalette.light.gradient) : null,
+          child: InkWell(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 70),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                child: Center(
+                  heightFactor: 1,
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: selected ? Colors.white : c.textSecondary,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      fontSize: 14,
+                    ),
                   ),
                 ),
               ),

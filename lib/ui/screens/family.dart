@@ -48,31 +48,65 @@ class _FamilyScreenState extends State<FamilyScreen> {
       Expanded(
         child: ListView(padding: const EdgeInsets.fromLTRB(kSide, 8, kSide, 108), children: staggered([
           SurfaceCard(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(children: [
-              for (var i = 0; i < people.length; i++) ...[
-                if (i > 0) const Divider1(),
-                InkWell(
-                  onTap: () => setState(() => id = people[i].id),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 72),
-                    child: Row(children: [
-                      MemberAvatar(people[i], size: 48),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Text(people[i].name, style: TextStyle(fontSize: 17, fontWeight: people[i].id == m.id ? FontWeight.w800 : FontWeight.w600)),
-                          Text('${people[i].age} yrs · ${people[i].bloodLabel}', style: TextStyle(fontSize: 14, color: c.textSecondary)),
-                        ]),
-                      ),
-                      Icon(people[i].id == m.id ? Icons.check_circle_rounded : Icons.chevron_right_rounded, color: people[i].id == m.id ? c.accent : c.textSecondary),
-                    ]),
+            gradient: AppPalette.light.gradient,
+            padding: const EdgeInsets.all(16),
+            child: Row(children: [
+              MemberAvatar(m, size: 48),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(m.name, style: AppText.titleLarge.copyWith(color: Colors.white)),
+                  Text(
+                    '${m.age} yrs · ${m.bloodLabel}${w == null ? '' : ' · ${w.a.toStringAsFixed(2)} kg'}',
+                    style: AppText.caption.copyWith(color: Colors.white),
                   ),
-                ),
-              ],
+                ]),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: Colors.white),
+                onPressed: () => pushPage(context, ProfileEditScreen(memberId: m.id)),
+                child: Text(tr('Edit')),
+              ),
             ]),
           ),
           const SizedBox(height: 12),
+          for (final person in people) ...[
+            Semantics(
+              selected: person.id == m.id,
+              child: SurfaceCard(
+                gradient: AppPalette.light.gradient,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                onTap: () => setState(() => id = person.id),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(children: [
+                    MemberAvatar(person, size: 44),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            person.name,
+                            style: AppText.title.copyWith(color: Colors.white),
+                          ),
+                          Text(
+                            '${person.age} yrs · ${person.bloodLabel}',
+                            style: AppText.caption.copyWith(color: Colors.white),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      person.id == m.id ? Icons.check_circle_rounded : Icons.chevron_right_rounded,
+                      color: Colors.white,
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+            SizedBox(height: person == people.last ? 12 : 8),
+          ],
           BigButton(label: 'Add family member', secondary: true, icon: Icons.person_add_rounded, onTap: () => pushPage(context, const ProfileEditScreen())),
           const SizedBox(height: 12),
           SurfaceCard(
@@ -87,19 +121,6 @@ class _FamilyScreenState extends State<FamilyScreen> {
           const SizedBox(height: 20),
           SurfaceCard(
             child: Column(children: [
-              Row(children: [
-                MemberAvatar(m, size: 56),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(m.name, style: AppText.titleLarge),
-                    Text('${m.age} yrs • ${m.bloodLabel}${w == null ? '' : ' • ${w.a.toStringAsFixed(2)} kg'}', style: TextStyle(fontSize: 15, color: c.textSecondary)),
-                  ]),
-                ),
-                TextLink(tr('Edit'), onTap: () => pushPage(context, ProfileEditScreen(memberId: m.id))),
-              ]),
-              const SizedBox(height: 8),
-              const Divider1(),
               kv('Blood group', m.bloodGroup),
               const Divider1(),
               kv('Height', m.heightCm == null ? null : fmtHeight(m.heightCm!), placeholder: '[Add height]'),

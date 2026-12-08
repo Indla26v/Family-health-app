@@ -295,7 +295,12 @@ class MemberPicker extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           MemberAvatar(sel, size: 32),
           const SizedBox(width: 6),
-          ConstrainedBox(constraints: const BoxConstraints(maxWidth: 96), child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 96),
+              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+            ),
+          ),
           Icon(Icons.expand_more_rounded, size: 20, color: c.textSecondary),
         ]),
       ),

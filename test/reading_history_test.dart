@@ -469,6 +469,56 @@ void main() {
     },
   );
 
+  testWidgets('a saved glucose reading does not carry over to the other meal', (t) async {
+    await mount(
+      t,
+      const LogReadingScreen(memberId: 'son', mode: VitalType.sugar),
+      width: 320,
+      height: 780,
+      scale: 1.3,
+      brightness: Brightness.dark,
+    );
+    final picker = t.getRect(find.byType(MemberPicker));
+    for (final tooltip in ['Reading date', 'Reading time']) {
+      expect(t.getRect(find.byTooltip(tooltip)).left, greaterThanOrEqualTo(picker.right));
+    }
+
+    Future<void> enter(String value) async {
+      for (final digit in value.split('')) {
+        final key = find.descendant(of: find.byType(GridView), matching: find.text(digit));
+        await t.ensureVisible(key);
+        await t.tap(key);
+        await t.pump();
+      }
+    }
+
+    // Each meal keeps its own draft until the user saves it.
+    await enter('99');
+    await t.tap(find.text('After meal'));
+    await t.pumpAndSettle();
+    expect(find.text('99'), findsNothing);
+    await t.tap(find.text('Fasting'));
+    await t.pumpAndSettle();
+    expect(find.text('99'), findsOneWidget);
+    await t.tap(find.text('Save reading'));
+    await t.pumpAndSettle();
+
+    await t.tap(find.text('After meal'));
+    await t.pumpAndSettle();
+    expect(find.text('99'), findsNothing);
+    expect(find.text('Enter a value'), findsOneWidget);
+    await enter('145');
+    await t.tap(find.text('Save reading'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Fasting'));
+    await t.pumpAndSettle();
+    expect(find.text('99'), findsNothing);
+    expect(find.text('145'), findsNothing);
+    expect(store.vitals.map((row) => (row.afterMeal, row.a)), [(false, 99), (true, 145)]);
+    settleStore();
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets(
     'saving fasting and post-meal sugar from Today updates Health without reports',
     (t) async {

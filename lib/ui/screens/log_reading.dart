@@ -28,11 +28,15 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
   late bool afterMeal = widget.afterMeal;
   bool saved = false;
   DateTime at = DateTime.now();
-  final vals = <String, String>{'sys': '', 'dia': '', 'pulse': '', 'sugar': '', 'weight': '', 'spo2': ''};
+  final vals = <String, String>{
+    'sys': '', 'dia': '', 'pulse': '', 'fasting': '', 'postMeal': '', 'weight': '', 'spo2': '',
+  };
+
+  String get _sugarField => afterMeal ? 'postMeal' : 'fasting';
 
   List<(String, String, String, int, int)> get fields => switch (mode) {
         VitalType.bp => [('sys', 'Systolic', 'mmHg', 50, 300), ('dia', 'Diastolic', 'mmHg', 30, 200), ('pulse', 'Pulse', 'beats/min', 30, 220)],
-        VitalType.sugar => [('sugar', 'Sugar', 'mg/dL', 20, 700)],
+        VitalType.sugar => [(_sugarField, 'Sugar', 'mg/dL', 20, 700)],
         VitalType.weight => [('weight', 'Weight', 'kg', 10, 300)],
         VitalType.spo2 => [('spo2', 'Oxygen (SpO2)', '%', 50, 100)],
       };
@@ -53,9 +57,10 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
         if (!_inBounds('sys') || !_inBounds('dia') || _v('dia') >= _v('sys')) return (null, true);
         return (VitalRanges.bp(_v('sys'), _v('dia')), false);
       case VitalType.sugar:
-        if (vals['sugar']!.isEmpty) return (null, false);
-        if (!_inBounds('sugar')) return (null, true);
-        return (VitalRanges.sugar(_v('sugar'), afterMeal), false);
+        final field = _sugarField;
+        if (vals[field]!.isEmpty) return (null, false);
+        if (!_inBounds(field)) return (null, true);
+        return (VitalRanges.sugar(_v(field), afterMeal), false);
       case VitalType.spo2:
         if (vals['spo2']!.isEmpty) return (null, false);
         if (!_inBounds('spo2')) return (null, true);
@@ -115,6 +120,7 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
   }
 
   void _save() {
+    if (saved) return;
     final s = readStore(context);
     final member = s.member(memberId);
     if (member == null) return;
@@ -136,9 +142,28 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
       afterMeal: mode == VitalType.sugar && afterMeal,
     ));
     HapticFeedback.mediumImpact();
-    toast(context, 'Reading saved', ok: true);
-    setState(() => saved = true);
+    setState(() {
+      for (final field in fields) {
+        vals[field.$1] = '';
+      }
+      active = fields.first.$1;
+      saved = true;
+    });
   }
+
+  Widget _timestampButton(String tooltip, String label, IconData icon, VoidCallback onPressed) =>
+      Tooltip(
+        message: tooltip,
+        child: TextButton.icon(
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            minimumSize: const Size(0, 40),
+          ),
+          onPressed: onPressed,
+          icon: Icon(icon, size: 17),
+          label: Text(label),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -165,7 +190,7 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
         child: Column(children: [
           ScreenHeader(
             title: tr('Log reading'),
-            subtitle: member.name,
+            subtitle: people.length > 1 ? null : member.name,
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               RoundIconButton(icon: Icons.history_rounded, label: 'Reading history', onTap: () => pushPage(context, ReadingHistoryScreen(memberId: memberId, type: mode, afterMeal: mode == VitalType.sugar ? afterMeal : null))),
               RoundIconButton(icon: Icons.close_rounded, label: 'Close', onTap: () => Navigator.of(context).maybePop()),
@@ -173,24 +198,52 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
           ),
           Expanded(
             child: ListView(padding: const EdgeInsets.fromLTRB(kSide, 4, kSide, 16), children: [
-              if (people.length > 1)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: MemberPicker(members: people, selectedId: memberId, onSelect: (id) => setState(() {
-                    memberId = id;
-                    saved = false;
-                  })),
+              Row(children: [
+                Expanded(
+                  flex: 2,
+                  child: people.length > 1
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: MemberPicker(
+                            members: people,
+                            selectedId: memberId,
+                            onSelect: (id) {
+                              if (id == memberId) return;
+                              setState(() {
+                                memberId = id;
+                                vals.updateAll((_, _) => '');
+                                active = fields.first.$1;
+                                saved = false;
+                              });
+                            },
+                          ),
+                        )
+                      : const SizedBox.shrink(),
                 ),
-              Wrap(spacing: 8, children: [
-                TextButton.icon(
-                  onPressed: _pickDate,
-                  icon: const Icon(Icons.calendar_today_rounded, size: 18),
-                  label: Text(DateUtils.isSameDay(at, DateTime.now()) ? 'Today' : fmtDate(at)),
-                ),
-                TextButton.icon(
-                  onPressed: _pickTime,
-                  icon: const Icon(Icons.schedule_rounded, size: 20),
-                  label: Text(fmtTime(at)),
+                if (people.length > 1) const SizedBox(width: 8),
+                Flexible(
+                  flex: 3,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _timestampButton(
+                          'Reading date',
+                          DateUtils.isSameDay(at, DateTime.now()) ? tr('Today') : fmtDate(at),
+                          Icons.calendar_today_outlined,
+                          _pickDate,
+                        ),
+                        _timestampButton(
+                          'Reading time',
+                          fmtTime(at),
+                          Icons.schedule_rounded,
+                          _pickTime,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ]),
               const SizedBox(height: 12),
@@ -207,11 +260,14 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
                         label: l,
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
-                          onTap: () => setState(() {
-                            mode = m;
-                            active = fields.first.$1;
-                            saved = false;
-                          }),
+                          onTap: () {
+                            if (mode == m) return;
+                            setState(() {
+                              mode = m;
+                              active = fields.first.$1;
+                              saved = false;
+                            });
+                          },
                           child: Container(
                             alignment: Alignment.center,
                             decoration: BoxDecoration(color: mode == m ? c.surface : Colors.transparent, borderRadius: BorderRadius.circular(12)),
@@ -231,10 +287,14 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
                         padding: EdgeInsets.only(right: v ? 0 : 8),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
-                          onTap: () => setState(() {
-                            afterMeal = v;
-                            saved = false;
-                          }),
+                          onTap: () {
+                            if (afterMeal == v) return;
+                            setState(() {
+                              afterMeal = v;
+                              active = _sugarField;
+                              saved = false;
+                            });
+                          },
                           child: Container(
                             height: 48,
                             alignment: Alignment.center,
@@ -319,7 +379,14 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.border))),
             child: saved
-                ? BigButton(label: '${tr('Saved on phone')} · ${tr('Done')}', icon: Icons.check_circle_rounded, onTap: () => Navigator.of(context).maybePop())
+                ? Semantics(
+                    liveRegion: true,
+                    child: BigButton(
+                      label: '${tr('Saved on phone')} · ${tr('Done')}',
+                      icon: Icons.check_circle_rounded,
+                      onTap: () => Navigator.of(context).maybePop(),
+                    ),
+                  )
                 : BigButton(label: tr('Save reading'), onTap: (st == null || bad) ? null : _save),
           ),
         ]),

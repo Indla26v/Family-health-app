@@ -154,15 +154,40 @@ class _RecordsScreenState extends State<RecordsScreen> {
         child: all.isEmpty
             ? Center(child: SingleChildScrollView(child: EmptyState(icon: Icons.description_rounded, message: 'Upload your first lab report to see trends', detail: 'PDFs, photos and WhatsApp files work.', buttonLabel: 'Upload report', onButton: () => pushPage(context, const UploadScreen()))))
             : ListView(padding: const EdgeInsets.fromLTRB(kSide, 8, kSide, 108), children: staggered([
-                TextField(
-                  controller: search,
-                  onChanged: (_) => setState(() {}),
-                  style: const TextStyle(fontSize: 16),
-                  decoration: InputDecoration(
-                    hintText: 'Search records',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: search.text.isEmpty ? null : IconButton(tooltip: 'Clear search', icon: const Icon(Icons.close_rounded), onPressed: () => setState(search.clear)),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 16),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: AppPalette.light.gradient,
+                    borderRadius: BorderRadius.circular(kRadiusInput),
+                  ),
+                  child: TextField(
+                    controller: search,
+                    onChanged: (_) => setState(() {}),
+                    textInputAction: TextInputAction.search,
+                    onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                    cursorColor: Colors.white,
+                    style: const TextStyle(fontSize: 16, color: Colors.white),
+                    decoration: InputDecoration(
+                      filled: false,
+                      hintText: 'Search records',
+                      hintStyle: const TextStyle(color: Colors.white),
+                      prefixIcon: const Icon(Icons.search_rounded, color: Colors.white),
+                      suffixIcon: search.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear search',
+                              icon: const Icon(Icons.close_rounded, color: Colors.white),
+                              onPressed: () => setState(search.clear),
+                            ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(kRadiusInput),
+                        borderSide: BorderSide.none,
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(kRadiusInput),
+                        borderSide: const BorderSide(color: Colors.white, width: 2),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
