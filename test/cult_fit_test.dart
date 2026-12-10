@@ -99,6 +99,33 @@ void main() {
       expect(m.at.toUtc(), DateTime.utc(2026, 11, 6, 3, 30, 24));
     });
 
+    test('a report with "+" or Unicode-minus control values is read', () {
+      final text = reportText()
+          .replaceFirst('Ravi', 'Anitha')
+          .replaceFirst('Male gender', 'Female gender')
+          .replaceFirst('Weight control -10.9kg', 'Weight control +2.4kg')
+          .replaceFirst('Fat control -6.2kg', 'Fat control −1.3kg')
+          .replaceFirst('Muscle control 0 kg', 'Muscle control +3.7 kg');
+      final m = CultMeasurement.parse(text, 'Lack of exercise');
+      expect(m.fields['Scale profile'], 'Anitha');
+      expect(m.fields['Gender'], 'Female');
+      expect(m.fields['Weight control'], 2.4);
+      expect(m.fields['Fat control'], -1.3);
+      expect(m.fields['Muscle control'], 3.7);
+    });
+
+    test('a BMI printed among the chart ticks is read', () {
+      final text = reportText().replaceFirst('21 24 29 36 43 25.4', '21 24 23.1 29 36 43');
+      expect(CultMeasurement.parse(text, 'Standard').fields['BMI'], 23.1);
+    });
+
+    test('a broken layout names the part it could not read', () {
+      expect(
+        () => CultMeasurement.parse(reportText().replaceFirst('Visceral fat', 'Viscera'), 'Standard'),
+        throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('Visceral fat'))),
+      );
+    });
+
     test('a lab report is not mistaken for a scale report', () {
       expect(CultMeasurement.recognizes('Vijaya Diagnostics\nHbA1c 6.1 %\nFasting blood sugar 104 mg/dL'), isFalse);
     });

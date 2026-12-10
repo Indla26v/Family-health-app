@@ -35,13 +35,18 @@ class CultMeasurement {
       RegExp(r'Cult\s+Smart\s+Scale', caseSensitive: false).hasMatch(text) || (text.contains('Body composition analysis') && text.contains('Muscle control'));
 
   static CultMeasurement parse(String raw, String bodyType) {
-    final text = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
-    RegExpMatch match(String pattern) =>
-        RegExp(pattern, caseSensitive: false).firstMatch(text) ?? (throw const FormatException('Unrecognized Cult Fit report layout.'));
-    const number = r'(-?\d+(?:\.\d+)?)';
-    double value(String pattern) => double.parse(match(pattern)[1]!);
+    // Some scales print a Unicode minus or an explicit "+" (e.g. "Muscle control +2.1kg"
+    // when muscle should be gained); normalise both so every number reads the same way.
+    final text = raw.replaceAll(RegExp(r'[−–]'), '-').replaceAll(RegExp(r'\s+'), ' ').trim();
+    RegExpMatch match(String pattern, String what) =>
+        RegExp(pattern, caseSensitive: false).firstMatch(text) ??
+        (throw FormatException('Unrecognized Cult Fit report layout (could not read $what).'));
+    const number = r'([-+]?\s?\d+(?:\.\d+)?)';
+    double toDouble(String s) => double.parse(s.replaceAll(' ', ''));
+    double value(String pattern, String what) => toDouble(match(pattern, what)[1]!);
     final header = match(
-      r'Measurement Report (.+?) (\d{4})\.(\d{1,2})\.(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) (\S+) gender (\d+) age ([\d.]+) cm height ([\d.]+) HEALTH SCORE',
+      r'Measurement Report ?(.*?) ?(\d{4})\.(\d{1,2})\.(\d{1,2}) (\d{1,2}):(\d{2}):(\d{2}) (\S+) gender (\d+) age ([\d.]+) ?cm height ([\d.]+) HEALTH SCORE',
+      'the header',
     );
     int part(int i) => int.parse(header[i]!);
     final clock = DateTime.utc(part(2), part(3), part(4), part(5), part(6), part(7));
@@ -54,9 +59,9 @@ class CultMeasurement {
       'Age': part(9),
       'Height': double.parse(header[10]!),
       'Health score': double.parse(header[11]!),
-      'Weight': value('Weight\\s*-\\s*$number'),
+      'Weight': value('Weight\\s*-\\s*$number', 'Weight'),
       'Body type': bodyType,
-      'Health evaluation': match(r'Health Evaluation (.+?) Lean Body Mass')[1],
+      'Health evaluation': match(r'Health Evaluation (.+?) Lean Body Mass', 'Health evaluation')[1],
     };
     for (final label in [
       'Total body water',
@@ -74,7 +79,7 @@ class CultMeasurement {
       'Subcutaneous fat mass',
       'Lean body mass',
     ]) {
-      fields[label] = value('$label\\s+$number');
+      fields[label] = value('$label\\s+$number', label);
     }
     for (final entry in {
       'Chart weight': 'Weight',
@@ -82,12 +87,25 @@ class CultMeasurement {
       'Muscle mass': 'Muscle mass',
       'Skeletal muscle mass': 'Skeletal Muscle mass',
     }.entries) {
-      final row = match('${entry.value}\\s*\\(kg\\)\\s+(?:\\d+\\s+)+$number\\s*\\(([^)]+)\\)');
-      fields[entry.key] = double.parse(row[1]!);
-      fields['${entry.key} rating'] = row[2];
+      final row = match('${entry.value}\\s*\\(kg\\)\\s+(?:\\d+\\s+)+$number\\s*\\(([^)]+)\\)', '${entry.value} chart');
+      fields[entry.key] = toDouble(row[1]!);
+      fields['${entry.key} rating'] = row[2]!.trim();
     }
-    final bmi = match(r'BMI\s*\(kg/m[²2]\)\s*\(([\d.]+)\s*-\s*([\d.]+)\)\s+(?:\d+\s+)+([\d.]+)\s+Body type');
-    fields['BMI'] = double.parse(bmi[3]!);
+    // The value is printed at its place on the chart, so it can sit anywhere among
+    // the tick labels (12 14 … 24 23.1 29 …): drop the ticks and keep what's left.
+    final bmi = match(r'BMI\s*\(kg/m[²2]\)\s*\(([\d.]+)\s*-\s*([\d.]+)\)\s+((?:[\d.]+\s+)+)Body type', 'BMI');
+    final ticks = ['12', '14', '16', '18', '19', '20', '21', '24', '29', '36', '43'];
+    final rest = <String>[];
+    for (final n in bmi[3]!.trim().split(' ')) {
+      if (ticks.isNotEmpty && n == ticks.first) {
+        ticks.removeAt(0);
+      } else {
+        rest.add(n);
+      }
+    }
+    final bmiValue = rest.length == 1 ? double.tryParse(rest.single) : null;
+    if (bmiValue == null) throw const FormatException('Unrecognized Cult Fit report layout (could not read BMI).');
+    fields['BMI'] = bmiValue;
     fields['BMI reference range'] = '${bmi[1]}–${bmi[2]} kg/m²';
     final at = clock.subtract(const Duration(hours: 5, minutes: 30)).toLocal();
     return CultMeasurement(at, fields);
