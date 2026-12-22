@@ -136,7 +136,8 @@ class SmoothTrend extends StatelessWidget {
       child: SizedBox(
         height: height,
         width: double.infinity,
-        child: CustomPaint(painter: _SmoothPainter(points: points, color: color, low: low, high: high, band: c.ok, danger: c.danger, surface: c.surface, text: c.textSecondary)),
+        // Its own layer: pressing or scrolling the card never redraws the curve.
+        child: RepaintBoundary(child: CustomPaint(painter: _SmoothPainter(points: points, color: color, low: low, high: high, band: c.ok, danger: c.danger, surface: c.surface, text: c.textSecondary))),
       ),
     );
   }

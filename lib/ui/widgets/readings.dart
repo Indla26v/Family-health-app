@@ -67,7 +67,9 @@ class LatestReadingsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    return Wrap(
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 8,
@@ -91,14 +93,14 @@ class LatestReadingsHeader extends StatelessWidget {
               const SizedBox(width: 8),
               _legendDot(const Color(0xFFF59E0B), 'Borderline', c.text),
               const SizedBox(width: 8),
-              _legendDot(const Color(0xFFEF4444), 'High', c.text),
+              _legendDot(const Color(0xFFEF4444), '${tr('High')} / ${tr('Low')}', c.text),
               const SizedBox(width: 8),
               _legendDot(const Color(0xFF64748B), 'Steady', c.text),
             ],
           ),
         ),
       ],
-    );
+    ));
   }
 }
 
@@ -127,12 +129,18 @@ class _ReadingTile extends StatelessWidget {
     };
   }
 
+  /// What the dot says, for screen readers.
+  String get _statusWord => metric == ReadingMetric.weight ? '' : tr(VitalRanges.ofVital(reading).word);
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
     final dotColor = _statusColor();
 
-    return Material(
+    return MergeSemantics(child: Semantics(
+      button: true,
+      value: _statusWord,
+      child: Pressable(child: Material(
       color: c.surfaceAlt,
       borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
@@ -219,7 +227,7 @@ class _ReadingTile extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ))));
   }
 }
 

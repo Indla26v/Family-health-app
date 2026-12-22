@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/features.dart';
 import '../../core/strings.dart';
@@ -76,7 +77,11 @@ class _HomeShellState extends State<HomeShell> {
 
     Widget navItem(int i, IconData off, IconData on, String label, {int badge = 0}) {
       final sel = tab == i;
-      void select() => setState(() => tab = i);
+      void select() {
+        if (sel) return;
+        HapticFeedback.selectionClick();
+        setState(() => tab = i);
+      }
       return Expanded(
         child: Semantics(
           button: true,
@@ -154,7 +159,13 @@ class _HomeShellState extends State<HomeShell> {
       );
     }
 
-    return Scaffold(
+    // Back returns to Today first; from Today it leaves the app.
+    return PopScope(
+      canPop: tab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => tab = 0);
+      },
+      child: Scaffold(
       backgroundColor: c.bg,
       extendBody: true,
       body: SafeArea(
@@ -252,6 +263,6 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ),
       ),
-    );
+    ));
   }
 }

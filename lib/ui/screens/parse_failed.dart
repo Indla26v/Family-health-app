@@ -36,7 +36,16 @@ class _ParseFailedScreenState extends State<ParseFailedScreen> {
       return;
     }
     final name = d.filePath ?? (d.isImage ? 'scan.jpg' : 'report.pdf');
-    final o = await processUpload(s, memberId: d.memberId, fileName: name, bytes: bytes, retry: d);
+    final UploadOutcome o;
+    try {
+      o = await processUpload(s, memberId: d.memberId, fileName: name, bytes: bytes, retry: d);
+    } catch (e) {
+      debugPrint('Retry failed: $e');
+      if (!mounted) return;
+      setState(() => busy = false);
+      toast(context, 'Couldn’t read it again. Please try once more.', ok: false);
+      return;
+    }
     if (!mounted) return;
     setState(() => busy = false);
     if (o.unreadable) {
@@ -92,8 +101,8 @@ class _ParseFailedScreenState extends State<ParseFailedScreen> {
                   final r = rows[i];
                   final t = testByKey(r.testKey);
                   final st = t == null || m == null ? null : labStatus(t, r.value, m.sex);
-                  return SizedBox(
-                    height: 64,
+                  return ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 64),
                     child: Row(children: [
                       Expanded(child: Text('${t?.name ?? r.testKey} · ${t == null ? r.value : fmtVal(t, r.value)} ${r.unit}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
                       if (st != null) StatusPill.info(st),

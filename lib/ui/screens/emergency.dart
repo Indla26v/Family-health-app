@@ -32,8 +32,13 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
 
   Future<void> _share(Member m) async {
     final s = readStore(context);
-    final bytes = await buildEmergencyPdf(s, m);
-    await FilePicker.saveFile(fileName: 'emergency-card-${m.name.toLowerCase()}.pdf', bytes: bytes, mimeType: 'application/pdf', dialogTitle: 'Save emergency card');
+    try {
+      final bytes = await buildEmergencyPdf(s, m);
+      await FilePicker.saveFile(fileName: 'emergency-card-${m.name.toLowerCase()}.pdf', bytes: bytes, mimeType: 'application/pdf', dialogTitle: 'Save emergency card');
+    } catch (e) {
+      debugPrint('Saving the emergency card failed: $e');
+      if (mounted) toast(context, 'Could not save the card', ok: false);
+    }
   }
 
   @override
@@ -42,7 +47,8 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
     final c = context.c;
     final people = s.visibleMembers;
     memberId ??= people.any((m) => m.id == widget.memberId) ? widget.memberId : (people.any((m) => m.id == s.currentUser.id) ? s.currentUser.id : people.first.id);
-    final m = s.member(memberId)!;
+    final m = s.member(memberId);
+    if (m == null) return UnavailableMemberPage(title: tr('Emergency card'));
     final meds = s.medsOf(m.id);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? Colors.white : Colors.black;
@@ -60,7 +66,8 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
     return PageBody(
       header: ScreenHeader(title: tr('Emergency card'), back: true, trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             MemberPicker(members: people, selectedId: memberId, onSelect: (id) => setState(() => memberId = id)),
-            IconButton(tooltip: 'Share', onPressed: () => _share(m), icon: Icon(Icons.share_rounded, size: 22, color: c.accent)),
+            const SizedBox(width: 8),
+            RoundIconButton(icon: Icons.share_rounded, label: 'Share', onTap: () => _share(m)),
           ])),
       children: [
         Container(

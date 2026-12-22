@@ -15,6 +15,7 @@ import '../../services/pdf_export.dart';
 import '../../services/reminders.dart';
 import '../../services/sync_service.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import '../widgets/update_ui.dart';
 import 'lock_screen.dart';
 import 'login_screen.dart';
@@ -25,12 +26,17 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   Future<void> _backup(BuildContext context, AppStore s) async {
-    final bytes = Uint8List.fromList(utf8.encode(s.exportJson()));
-    final stamp = DateTime.now().toIso8601String().substring(0, 10);
-    final saved = await FilePicker.saveFile(fileName: 'family-health-backup-$stamp.json', bytes: bytes, mimeType: 'application/json', dialogTitle: 'Save backup');
-    if (saved != null) {
-      s.setPref((p) => p.lastBackup = DateTime.now());
-      if (context.mounted) toast(context, 'Backup saved');
+    try {
+      final bytes = Uint8List.fromList(utf8.encode(s.exportJson()));
+      final stamp = DateTime.now().toIso8601String().substring(0, 10);
+      final saved = await FilePicker.saveFile(fileName: 'family-health-backup-$stamp.json', bytes: bytes, mimeType: 'application/json', dialogTitle: 'Save backup');
+      if (saved != null) {
+        s.setPref((p) => p.lastBackup = DateTime.now());
+        if (context.mounted) toast(context, 'Backup saved', ok: true);
+      }
+    } catch (e) {
+      debugPrint('Backup failed: $e');
+      if (context.mounted) toast(context, 'Could not save the backup', ok: false);
     }
   }
 
@@ -46,9 +52,14 @@ class SettingsScreen extends StatelessWidget {
       if (pick == null) return;
       m = pick;
     }
-    final bytes = await buildSummaryPdf(s, m);
-    final saved = await FilePicker.saveFile(fileName: 'health-summary-${m.name.toLowerCase()}.pdf', bytes: bytes, mimeType: 'application/pdf', dialogTitle: 'Save health summary');
-    if (saved != null && context.mounted) toast(context, 'Summary saved');
+    try {
+      final bytes = await buildSummaryPdf(s, m);
+      final saved = await FilePicker.saveFile(fileName: 'health-summary-${m.name.toLowerCase()}.pdf', bytes: bytes, mimeType: 'application/pdf', dialogTitle: 'Save health summary');
+      if (saved != null && context.mounted) toast(context, 'Summary saved', ok: true);
+    } catch (e) {
+      debugPrint('Summary failed: $e');
+      if (context.mounted) toast(context, 'Could not save the summary', ok: false);
+    }
   }
 
   static String _accessName(String a) => switch (a) { 'owner' => 'Owner', 'admin' => 'Admin', 'member' => 'Member', _ => 'Viewer (read-only)' };
@@ -60,7 +71,7 @@ class SettingsScreen extends StatelessWidget {
       }
       return;
     }
-    final pin = await showModalBottomSheet<String>(context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => const PinSetupSheet());
+    final pin = await showModalBottomSheet<String>(context: context, isScrollControlled: true, showDragHandle: true, sheetAnimationStyle: sheetMotion(context), builder: (_) => const PinSetupSheet());
     if (pin != null) {
       s.setPin(pin);
       s.setPref((p) => p.lockEnabled = true);
@@ -124,26 +135,7 @@ class SettingsScreen extends StatelessWidget {
           ]),
         );
 
-    Widget segmented(List<(String, String)> opts, String value, ValueChanged<String> on) => Container(
-          height: 40,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(16)),
-          child: Row(children: [
-            for (final (k, l) in opts)
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  selected: value == k,
-                  label: l,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => on(k),
-                    child: Container(alignment: Alignment.center, decoration: BoxDecoration(color: value == k ? c.surface : Colors.transparent, borderRadius: BorderRadius.circular(12)), child: Text(l, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: value == k ? c.accent : c.textSecondary))),
-                  ),
-                ),
-              ),
-          ]),
-        );
+    Widget segmented(List<(String, String)> opts, String value, ValueChanged<String> on) => SegmentedPill<String>(options: opts, value: value, onChanged: on, height: 42, fontSize: 14);
 
     final server = p.serverHost.trim();
     final sync = context.watch<SyncService?>();

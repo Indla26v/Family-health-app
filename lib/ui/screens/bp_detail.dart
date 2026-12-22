@@ -91,8 +91,8 @@ class BpDetailScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 for (final x in page) ...[
                   const Divider1(),
-                  SizedBox(
-                    height: 60,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 60),
                     child: Row(children: [
                       SizedBox(width: 96, child: Text('${x.a.round()}/${x.b.round()}', style: AppText.numberLarge.copyWith(fontSize: 19))),
                       Expanded(child: Text('${fmtDay(x.at)}, ${fmtTime(x.at)}${x.pulse > 0 ? ' · pulse ${x.pulse.round()}' : ''}', style: TextStyle(fontSize: 14, color: c.textSecondary))),

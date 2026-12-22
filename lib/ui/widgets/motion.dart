@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 
 /// Motion used across the app. Everything here turns itself off when the phone's
@@ -7,6 +8,12 @@ bool reduceMotion(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(c
 const kEaseOut = Curves.easeOutCubic;
 const kPageMotion = Duration(milliseconds: 220);
 
+/// Small state changes: a chip being picked, a button becoming available.
+const kQuickMotion = Duration(milliseconds: 180);
+
+/// [d], or nothing at all when the phone asks for no animations.
+Duration motion(BuildContext context, [Duration d = kQuickMotion]) => reduceMotion(context) ? Duration.zero : d;
+
 AnimationStyle sheetMotion(BuildContext context) => reduceMotion(context)
     ? AnimationStyle.noAnimation
     : const AnimationStyle(
@@ -14,7 +21,8 @@ AnimationStyle sheetMotion(BuildContext context) => reduceMotion(context)
         reverseDuration: Duration(milliseconds: 200),
       );
 
-/// Fades and lifts its child into place when first shown.
+/// Fades and lifts its child into place when first shown. Kept alive in lists, so
+/// scrolling away and back doesn't play the entrance again.
 class FadeSlideIn extends StatefulWidget {
   const FadeSlideIn({super.key, required this.child, this.index = 0, this.offset = 6});
   final Widget child;
@@ -25,7 +33,10 @@ class FadeSlideIn extends StatefulWidget {
   State<FadeSlideIn> createState() => _FadeSlideInState();
 }
 
-class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStateMixin {
+class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   // The stagger delay is the start of an Interval, so no timers are involved.
   static const _runMs = 200;
   late final int _delayMs = 20 * widget.index.clamp(0, 2);
@@ -49,14 +60,17 @@ class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStat
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
+  Widget build(BuildContext context) {
+    super.build(context);
+    return FadeTransition(
+      opacity: _t,
+      child: AnimatedBuilder(
         animation: _t,
         child: widget.child,
-        builder: (_, child) => Opacity(
-          opacity: _t.value,
-          child: Transform.translate(offset: Offset(0, (1 - _t.value) * widget.offset), child: child),
-        ),
-      );
+        builder: (_, child) => Transform.translate(offset: Offset(0, (1 - _t.value) * widget.offset), child: child),
+      ),
+    );
+  }
 }
 
 /// Staggers the first three items without delaying the rest of the list.
@@ -71,9 +85,13 @@ List<Widget> staggered(List<Widget> items) {
 }
 
 /// Shrinks slightly while pressed, then springs back: tactile feedback for cards.
+/// Lets go as soon as the finger starts scrolling. [builder] can also change the
+/// look while pressed (a card's shadow).
 class Pressable extends StatefulWidget {
-  const Pressable({super.key, required this.child, this.enabled = true, this.scale = .975});
-  final Widget child;
+  const Pressable({super.key, required Widget this.child, this.enabled = true, this.scale = .975}) : builder = null;
+  const Pressable.builder({super.key, required Widget Function(BuildContext context, bool pressed) this.builder, this.enabled = true, this.scale = .975}) : child = null;
+  final Widget? child;
+  final Widget Function(BuildContext context, bool pressed)? builder;
   final bool enabled;
   final double scale;
   @override
@@ -82,22 +100,31 @@ class Pressable extends StatefulWidget {
 
 class _PressableState extends State<Pressable> {
   bool _down = false;
+  Offset _from = Offset.zero;
   void _set(bool v) {
     if (_down != v && mounted) setState(() => _down = v);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.enabled || reduceMotion(context)) return widget.child;
+    final still = !widget.enabled || reduceMotion(context);
+    final child = widget.child ?? widget.builder!(context, _down && !still);
+    if (still) return child;
     return Listener(
-      onPointerDown: (_) => _set(true),
+      onPointerDown: (e) {
+        _from = e.position;
+        _set(true);
+      },
+      onPointerMove: (e) {
+        if (_down && (e.position - _from).distance > kTouchSlop) _set(false);
+      },
       onPointerUp: (_) => _set(false),
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
         scale: _down ? widget.scale : 1,
         duration: Duration(milliseconds: _down ? 85 : 140),
         curve: kEaseOut,
-        child: widget.child,
+        child: child,
       ),
     );
   }

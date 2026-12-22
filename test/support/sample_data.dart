@@ -85,7 +85,7 @@ void seedDemoData(AppStore s) {
   s.labs.add(LabResult(id: id('lab'), memberId: 'daughter', testKey: 'hb', value: 12.8, unit: 'g/dL', date: DateTime(2026, 2, 2), docId: dd, lab: 'Lab report'));
   s.labs.add(LabResult(id: id('lab'), memberId: 'daughter', testKey: 'b12', value: 210, unit: 'pg/mL', date: DateTime(2026, 2, 2), docId: dd, lab: 'Lab report'));
 
-  s.job = ImportJob(total: 142, done: 98, needReview: 11, byYear: {
+  s.job = ImportJob(total: 142, done: 98, needReview: 11, running: true, byYear: {
     2019: [18, 18, 2], 2020: [22, 22, 2], 2021: [20, 20, 1], 2022: [24, 24, 3], 2023: [21, 14, 3], 2024: [19, 0, 0], 2025: [18, 0, 0],
   });
 

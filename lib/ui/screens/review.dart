@@ -63,7 +63,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
     final m = s.member(d.memberId);
     final rows = s.labsOfDoc(d.id);
     final pending = rows.where((r) => !r.confirmed).toList();
-    final toCheck = rows.where((r) => r.lowConfidence || r.checkNote.isNotEmpty).length;
+    final toCheck = pending.where((r) => r.lowConfidence || r.checkNote.isNotEmpty).length;
     final isRx = d.kind == DocKind.prescription;
     // Opened from a report that was already reviewed, to fix or add a value.
     final reviewed = d.status == DocStatus.parsed && pending.isEmpty && !confirmed;
@@ -79,10 +79,14 @@ class _ReviewScreenState extends State<ReviewScreen> {
       final low = !r.confirmed && (r.lowConfidence || r.checkNote.isNotEmpty);
       final name = t?.name ?? r.testKey;
       final sub = [if (r.refText.isNotEmpty) 'Ref ${r.refText}', if (r.rawName.isNotEmpty && r.rawName.toLowerCase() != name.toLowerCase()) '“${r.rawName}”'].join(' · ');
-      void edit() => setState(() {
-            editing = r.id;
-            ctl.text = t == null ? '${r.value}' : fmtVal(t, r.value);
-          });
+      void edit() {
+        if (!_finishEdit(s)) return;
+        setState(() {
+          editing = r.id;
+          ctl.text = t == null ? '${r.value}' : fmtVal(t, r.value);
+        });
+      }
+
       return AnimatedContainer(
         duration: const Duration(milliseconds: 250),
         padding: const EdgeInsets.fromLTRB(10, 8, 0, 8),
@@ -191,6 +195,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
                   label: pending.isEmpty ? 'Mark as reviewed' : 'Confirm ${pending.length} ${pending.length == 1 ? 'value' : 'values'}',
                   icon: Icons.check_rounded,
                   onTap: () {
+                    // A value still being typed counts: never confirm the old number instead.
+                    if (!_finishEdit(s)) return;
                     s.confirmDoc(d.id);
                     HapticFeedback.mediumImpact();
                     toast(context, pending.isEmpty ? 'Marked as reviewed' : 'Values added to trends', ok: true);
@@ -248,9 +254,23 @@ class _ReviewScreenState extends State<ReviewScreen> {
             ),
           BigButton(label: 'Add a test by hand', secondary: true, icon: Icons.add_rounded, onTap: () => pushPage(context, ManualEntryScreen(memberId: d.memberId, docId: d.id))),
         ],
-        Center(child: TextLink('Delete this report', icon: Icons.delete_outline_rounded, onTap: () => _deleteDoc(s, d))),
+        Center(child: TextLink('Delete this report', danger: true, icon: Icons.delete_outline_rounded, onTap: () => _deleteDoc(s, d))),
       ],
     );
+  }
+
+  /// Saves the value being edited, if any. False when it isn't a number (the
+  /// field stays open so it can be fixed).
+  bool _finishEdit(AppStore s) {
+    final r = editing == null ? null : s.labsOfDoc(widget.docId).where((l) => l.id == editing).firstOrNull;
+    if (r == null) return true;
+    final t = testByKey(r.testKey);
+    // Opened but not changed: nothing to save (and nothing newly checked).
+    if (ctl.text.trim() == (t == null ? '${r.value}' : fmtVal(t, r.value))) {
+      setState(() => editing = null);
+      return true;
+    }
+    return _commit(s, r);
   }
 
   /// ✓ on one row: this value is right, it joins the trends. When it was the last
@@ -288,17 +308,18 @@ class _ReviewScreenState extends State<ReviewScreen> {
     Navigator.of(context).maybePop();
   }
 
-  void _commit(AppStore s, LabResult r) {
-    final v = double.tryParse(ctl.text);
-    if (v != null) {
-      r.value = v;
-      r.confidence = 1;
-      r.checkNote = '';
-      s.changed();
-      toast(context, 'Value saved', ok: true);
-    } else {
+  bool _commit(AppStore s, LabResult r) {
+    final v = double.tryParse(ctl.text.trim());
+    if (v == null) {
       toast(context, 'Enter the value as a number', ok: false);
+      return false;
     }
+    r.value = v;
+    r.confidence = 1;
+    r.checkNote = '';
+    s.changed();
+    toast(context, 'Value saved', ok: true);
     setState(() => editing = null);
+    return true;
   }
 }

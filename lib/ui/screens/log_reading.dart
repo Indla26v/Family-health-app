@@ -55,6 +55,7 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
       case VitalType.bp:
         if (vals['sys']!.isEmpty || vals['dia']!.isEmpty) return (null, false);
         if (!_inBounds('sys') || !_inBounds('dia') || _v('dia') >= _v('sys')) return (null, true);
+        if (vals['pulse']!.isNotEmpty && !_inBounds('pulse')) return (null, true);
         return (VitalRanges.bp(_v('sys'), _v('dia')), false);
       case VitalType.sugar:
         final field = _sugarField;
@@ -78,6 +79,12 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
     return v >= f.$4 && v <= f.$5;
   }
 
+  /// Room for one more digit: three before the decimal point, two after it (104.25 kg).
+  bool _fits(String cur) {
+    final dot = cur.indexOf('.');
+    return dot < 0 ? cur.length < 3 : cur.length - dot <= 2;
+  }
+
   void _press(String k) {
     HapticFeedback.selectionClick();
     final keys = fields.map((f) => f.$1).toList();
@@ -89,8 +96,8 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
       } else if (k == 'next') {
         active = keys[(keys.indexOf(active) + 1) % keys.length];
       } else if (k == '.') {
-        if (!cur.contains('.') && cur.isNotEmpty && cur.length < 5) vals[active] = '$cur.';
-      } else if (cur.length < (mode == VitalType.weight ? 5 : 3)) {
+        if (!cur.contains('.') && cur.isNotEmpty) vals[active] = '$cur.';
+      } else if (_fits(cur)) {
         vals[active] = cur + k;
         // BP convenience: move to the next field after 3 digits (or two for diastolic/pulse once plausible).
         final auto = mode == VitalType.bp && vals[active]!.length == 3 && keys.indexOf(active) < keys.length - 1;
@@ -182,10 +189,18 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
       VitalType.weight => info == null ? '' : 'Saved to the weight trend',
     };
     final modes = [(VitalType.bp, 'BP'), (VitalType.sugar, 'Sugar'), (VitalType.weight, 'Weight'), (VitalType.spo2, 'SpO2')];
-    final keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', mode == VitalType.weight ? '.' : 'next'];
+    final keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', mode == VitalType.weight ? '.' : fields.length > 1 ? 'next' : ''];
 
     return Scaffold(
       backgroundColor: c.bg,
+      bottomNavigationBar: BottomBar(
+        child: saved
+            ? Semantics(
+                liveRegion: true,
+                child: BigButton(label: '${tr('Saved on phone')} · ${tr('Done')}', icon: Icons.check_circle_rounded, onTap: () => Navigator.of(context).maybePop()),
+              )
+            : BigButton(label: tr('Save reading'), onTap: (st == null || bad) ? null : _save),
+      ),
       body: SafeArea(
         child: Column(children: [
           ScreenHeader(
@@ -193,6 +208,7 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
             subtitle: people.length > 1 ? null : member.name,
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               RoundIconButton(icon: Icons.history_rounded, label: 'Reading history', onTap: () => pushPage(context, ReadingHistoryScreen(memberId: memberId, type: mode, afterMeal: mode == VitalType.sugar ? afterMeal : null))),
+              const SizedBox(width: 8),
               RoundIconButton(icon: Icons.close_rounded, label: 'Close', onTap: () => Navigator.of(context).maybePop()),
             ]),
           ),
@@ -247,64 +263,27 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
                 ),
               ]),
               const SizedBox(height: 12),
-              Container(
+              SegmentedPill<VitalType>(
                 height: 52,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(16)),
-                child: Row(children: [
-                  for (final (m, l) in modes)
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        selected: mode == m,
-                        label: l,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () {
-                            if (mode == m) return;
-                            setState(() {
-                              mode = m;
-                              active = fields.first.$1;
-                              saved = false;
-                            });
-                          },
-                          child: Container(
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(color: mode == m ? c.surface : Colors.transparent, borderRadius: BorderRadius.circular(12)),
-                            child: Text(l, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: mode == m ? c.accent : c.textSecondary)),
-                          ),
-                        ),
-                      ),
-                    ),
-                ]),
+                options: modes,
+                value: mode,
+                onChanged: (m) => setState(() {
+                  mode = m;
+                  active = fields.first.$1;
+                  saved = false;
+                }),
               ),
               if (mode == VitalType.sugar) ...[
                 const SizedBox(height: 12),
-                Row(children: [
-                  for (final (v, l) in [(false, 'Fasting'), (true, 'After meal')])
-                    Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(right: v ? 0 : 8),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () {
-                            if (afterMeal == v) return;
-                            setState(() {
-                              afterMeal = v;
-                              active = _sugarField;
-                              saved = false;
-                            });
-                          },
-                          child: Container(
-                            height: 48,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(color: afterMeal == v ? c.accentTint : c.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: afterMeal == v ? c.accent : c.border, width: 1.5)),
-                            child: Text(tr(l), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                          ),
-                        ),
-                      ),
-                    ),
-                ]),
+                SegmentedPill<bool>(
+                  options: [(false, tr('Fasting')), (true, tr('After meal'))],
+                  value: afterMeal,
+                  onChanged: (v) => setState(() {
+                    afterMeal = v;
+                    active = _sugarField;
+                    saved = false;
+                  }),
+                ),
               ],
               const SizedBox(height: 14),
               Row(children: [
@@ -319,7 +298,9 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
                         child: InkWell(
                           borderRadius: BorderRadius.circular(16),
                           onTap: () => setState(() => active = f.$1),
-                          child: Container(
+                          child: AnimatedContainer(
+                            duration: motion(context),
+                            curve: kEaseOut,
                             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
                             decoration: BoxDecoration(color: f.$1 == active ? c.accentTint : c.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: f.$1 == active ? c.accent : c.border, width: f.$1 == active ? 2 : 1)),
                             child: Column(children: [
@@ -353,11 +334,11 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
                 childAspectRatio: 2.15,
                 children: [
                   for (final k in keys)
-                    Semantics(
+                    if (k.isEmpty) const SizedBox() else Semantics(
                       button: true,
                       label: switch (k) { 'del' => 'Delete', 'next' => 'Next field', '.' => 'Decimal point', _ => k },
                       excludeSemantics: true,
-                      child: Material(
+                      child: Pressable(scale: .95, child: Material(
                         color: k == 'next' ? c.accentTint : c.surfaceAlt,
                         borderRadius: BorderRadius.circular(16),
                         child: InkWell(
@@ -369,25 +350,11 @@ class _LogReadingScreenState extends State<LogReadingScreen> {
                                 : Text(k == 'next' ? tr('Next') : k, style: TextStyle(fontSize: k == 'next' ? 18 : 23, fontWeight: FontWeight.w600, color: k == 'next' ? c.accent : c.text)),
                           ),
                         ),
-                      ),
+                      )),
                     ),
                 ],
               ),
             ]),
-          ),
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.border))),
-            child: saved
-                ? Semantics(
-                    liveRegion: true,
-                    child: BigButton(
-                      label: '${tr('Saved on phone')} · ${tr('Done')}',
-                      icon: Icons.check_circle_rounded,
-                      onTap: () => Navigator.of(context).maybePop(),
-                    ),
-                  )
-                : BigButton(label: tr('Save reading'), onTap: (st == null || bad) ? null : _save),
           ),
         ]),
       ),

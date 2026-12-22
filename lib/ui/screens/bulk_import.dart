@@ -39,11 +39,14 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
     memberId ??= people.first.id;
     final finished = job != null && job.done >= job.total;
 
-    if (job == null || (finished && !job.running)) {
+    final stalled = BulkImporter.stalled(job);
+    if (job == null || stalled || (finished && !job.running)) {
       return PageBody(
         header: const ScreenHeader(title: 'Import old reports', back: true),
         children: [
-          if (job != null)
+          if (job != null && stalled)
+            BannerCard(icon: Icons.error_rounded, tone: 'warn', text: 'The last import stopped after ${job.done} of ${job.total} files. Choose the ones that are left to carry on.')
+          else if (job != null)
             BannerCard(icon: Icons.check_circle_rounded, tone: 'ok', text: 'Last import finished: ${job.total} files${job.needReview > 0 ? ', ${job.needReview} need review' : ''}.', onTap: job.needReview > 0 ? () => pushPage(context, const ReviewListScreen()) : null),
           const Text('Bring in years of reports at once', style: AppText.titleLarge),
           Text('Choose many PDFs or photos. They are read one by one on this phone. Anything uncertain goes to Needs review.', style: TextStyle(fontSize: 15, color: c.textSecondary, height: 22 / 16)),
@@ -62,7 +65,7 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('$label${job.total} files', style: AppText.title),
             const SizedBox(height: 12),
-            ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: job.total == 0 ? 0 : job.done / job.total, minHeight: 12, color: c.accent, backgroundColor: c.border)),
+            SmoothProgress(value: job.total == 0 ? 0 : job.done / job.total, height: 12),
             const SizedBox(height: 8),
             Text('${job.done} of ${job.total} done', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 12),
@@ -98,8 +101,8 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
                 final unknown = y == 0;
                 final done = e[1] >= e[0] && !unknown;
                 final reading = !unknown && !done && job.running && !job.paused;
-                return SizedBox(
-                  height: 68,
+                return ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 68),
                   child: Row(children: [
                     Expanded(
                       child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [

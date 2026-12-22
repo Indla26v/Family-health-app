@@ -4,6 +4,7 @@ import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'profile_edit.dart';
 import 'settings.dart' show PinSetupSheet;
 
@@ -35,7 +36,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _finish({required bool lock}) async {
     final s = readStore(context);
     if (lock) {
-      final pin = await showModalBottomSheet<String>(context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => const PinSetupSheet());
+      final pin = await showModalBottomSheet<String>(context: context, isScrollControlled: true, showDragHandle: true, sheetAnimationStyle: sheetMotion(context), builder: (_) => const PinSetupSheet());
       if (pin == null) return;
       s.setPin(pin);
       s.prefs.lockEnabled = true;
@@ -55,9 +56,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             child: Column(children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(kSide, 12, kSide, 0),
-                child: Row(children: [
-                  for (var i = 0; i < 4; i++) Expanded(child: Container(margin: EdgeInsets.only(right: i == 3 ? 0 : 6), height: 6, decoration: BoxDecoration(color: i <= step ? c.accent : c.border, borderRadius: BorderRadius.circular(3)))),
-                ]),
+                child: StepBar(step: step),
               ),
               Expanded(
                 child: ListView(padding: const EdgeInsets.fromLTRB(24, 32, 24, 24), children: [
@@ -84,21 +83,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           children: [
             Text(tr('Language'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
-            Container(
-              height: 52,
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(16)),
-              child: Row(children: [
-                for (final (k, l) in [('en', 'English'), ('te', 'తెలుగు')])
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => s.setLang(k),
-                      child: Container(alignment: Alignment.center, decoration: BoxDecoration(color: s.prefs.lang == k ? c.surface : Colors.transparent, borderRadius: BorderRadius.circular(12)), child: Text(l, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: s.prefs.lang == k ? c.accent : c.textSecondary))),
-                    ),
-                  ),
-              ]),
-            ),
+            SegmentedPill<String>(options: const [('en', 'English'), ('te', 'తెలుగు')], value: s.prefs.lang, height: 52, onChanged: s.setLang),
             const SizedBox(height: 12),
             SwitchRow(icon: Icons.format_size_rounded, title: 'Large text mode', subtitle: 'Everything 20% bigger', value: s.prefs.largeText, onChanged: (v) => s.setPref((p) => p.largeText = v)),
             const SizedBox(height: 12),

@@ -11,6 +11,7 @@ import '../../data/models.dart';
 import '../../services/importer.dart';
 import '../../services/process_upload.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'manual_entry.dart';
 import 'review.dart';
 
@@ -60,7 +61,7 @@ class _UploadScreenState extends State<UploadScreen> {
   String? memberId;
   final outcomes = <UploadOutcome>[];
   int done = 0, cultCount = 0;
-  String? error;
+  final errors = <String>[];
 
   @override
   void initState() {
@@ -124,25 +125,32 @@ class _UploadScreenState extends State<UploadScreen> {
       done = 0;
       cultCount = 0;
       outcomes.clear();
-      error = null;
+      errors.clear();
     });
-    for (final f in files) {
+    // Leaving this page doesn't stop the reading: the rest of the files are still
+    // saved to Records, and a problem is reported wherever the user is.
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final who = memberId!;
+    for (final f in [...files]) {
       try {
-        final o = await importFile(s, memberId: memberId!, fileName: f.name, bytes: f.bytes, photos: f.photos, cultOnly: widget.cultOnly);
+        final o = await importFile(s, memberId: who, fileName: f.name, bytes: f.bytes, photos: f.photos, cultOnly: widget.cultOnly);
         if (o.lab == null) {
           cultCount++;
         } else {
           outcomes.add(o.lab!);
         }
       } on FormatException catch (e) {
-        error = '${f.name}: ${e.message}';
+        errors.add('${f.name}: ${e.message}');
       } catch (e) {
-        error = 'Something went wrong while reading ${f.name}.';
+        debugPrint('Reading ${f.name} failed: $e');
+        errors.add('Something went wrong while reading ${f.name}.');
       }
-      if (!mounted) return;
-      setState(() => done++);
+      if (mounted) setState(() => done++);
     }
-    if (!mounted) return;
+    if (!mounted) {
+      if (errors.isNotEmpty) messenger?.showSnackBar(SnackBar(content: Text(errors.length == 1 ? errors.first : '${errors.length} files could not be read')));
+      return;
+    }
     await Future<void>.delayed(const Duration(milliseconds: 500));
     if (mounted) setState(() => step = 3);
   }
@@ -170,6 +178,8 @@ class _UploadScreenState extends State<UploadScreen> {
     final unreadable = outcomes.where((o) => o.unreadable).length;
     final firstReview = outcomes.where((o) => o.doc.status == DocStatus.needsReview).firstOrNull;
     final m = s.member(memberId);
+    // Nothing usable came out of any file: say so, never with a green tick.
+    final nothing = cultCount == 0 && unreadable == outcomes.length;
 
     return Scaffold(
       backgroundColor: c.bg,
@@ -182,10 +192,13 @@ class _UploadScreenState extends State<UploadScreen> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: kSide, vertical: 4),
-            child: Row(children: [for (var i = 0; i < 4; i++) Expanded(child: Container(margin: EdgeInsets.only(right: i == 3 ? 0 : 6), height: 6, decoration: BoxDecoration(color: i <= step ? c.accent : c.border, borderRadius: BorderRadius.circular(3))))]),
+            child: StepBar(step: step),
           ),
           Expanded(
-            child: ListView(padding: const EdgeInsets.all(kSide), children: [
+            child: AnimatedSwitcher(
+              duration: motion(context, kPageMotion),
+              switchInCurve: kEaseOut,
+              child: ListView(key: ValueKey(step), padding: const EdgeInsets.all(kSide), children: [
               if (step == 0) ...[
                 const Text('Where is the report?', style: AppText.titleLarge),
                 const SizedBox(height: 16),
@@ -223,32 +236,45 @@ class _UploadScreenState extends State<UploadScreen> {
                 const SizedBox(height: 4),
                 Center(child: Text(files.length == 1 ? files.first.name : '${files.length} files', style: TextStyle(fontSize: 15, color: c.textSecondary), overflow: TextOverflow.ellipsis)),
                 const SizedBox(height: 20),
-                ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: files.isEmpty ? null : done / files.length, minHeight: 10, color: c.accent, backgroundColor: c.border)),
+                SmoothProgress(value: files.isEmpty ? 0 : done / files.length),
+                if (files.length > 1) ...[const SizedBox(height: 8), Center(child: Text('$done of ${files.length} files', style: TextStyle(fontSize: 14, color: c.textSecondary)))],
                 const SizedBox(height: 8),
-                Center(child: Text(outcomes.isEmpty ? 'Looking for tests…' : 'Found $total tests', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+                Center(child: Text(outcomes.isEmpty ? (widget.cultOnly ? 'Looking for measurements…' : 'Looking for tests…') : 'Found $total tests', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
                 const SizedBox(height: 20),
+                if (!widget.cultOnly) ...[
                 _check(c, done > 0, 'Pages read (${done > 0 ? outcomes.fold<int>(0, (a, o) => a + o.pages) : 0})'),
                 _check(c, done > 0 && outcomes.isNotEmpty && !outcomes.any((o) => o.nameMismatch), done > 0 && outcomes.any((o) => o.nameMismatch) ? 'Name on report does not look like ${m?.name ?? 'this person'}' : (done > 0 && outcomes.every((o) => o.patient == null) ? 'No patient name found on the report' : 'Patient name matches ${m?.name ?? ''}'), warn: done > 0 && (outcomes.any((o) => o.nameMismatch) || outcomes.every((o) => o.patient == null))),
                 _check(c, done >= files.length, 'Matching values to tests…'),
+                ],
                 const SizedBox(height: 16),
                 Text('You can leave. Records shows a badge when done.', style: TextStyle(fontSize: 14, color: c.textSecondary)),
               ],
               if (step == 3) ...[
                 const SizedBox(height: 16),
-                Center(child: Container(width: 88, height: 88, decoration: BoxDecoration(color: unreadable == outcomes.length && outcomes.isNotEmpty ? c.warnTint : c.accentTint, shape: BoxShape.circle), child: Icon(unreadable == outcomes.length && outcomes.isNotEmpty ? Icons.error_rounded : Icons.check_rounded, size: 48, color: unreadable == outcomes.length && outcomes.isNotEmpty ? c.warn : c.accent))),
+                Center(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: reduceMotion(context) ? 1 : .7, end: 1),
+                    duration: const Duration(milliseconds: 360),
+                    curve: Curves.easeOutBack,
+                    builder: (_, v, child) => Transform.scale(scale: v, child: child),
+                    child: Container(width: 88, height: 88, decoration: BoxDecoration(color: nothing ? c.warnTint : c.accentTint, shape: BoxShape.circle), child: Icon(nothing ? Icons.error_rounded : Icons.check_rounded, size: 48, color: nothing ? c.warn : c.accent)),
+                  ),
+                ),
                 const SizedBox(height: 16),
                 if (cultCount > 0) ...[
                   Text('$cultCount Cult Fit ${cultCount == 1 ? "measurement" : "measurements"} in ${m?.name}’s history', textAlign: TextAlign.center, style: AppText.titleLarge),
                   const SizedBox(height: 8),
                   const Text('Weight is also in Blood data.', textAlign: TextAlign.center),
                 ],
-                if (error != null && (outcomes.isNotEmpty || cultCount > 0)) Text(error!),
+                if (cultCount > 0) const SizedBox(height: 16),
+                if (!nothing) for (final e in errors) Padding(padding: const EdgeInsets.only(bottom: 12), child: BannerCard(icon: Icons.error_rounded, tone: 'warn', text: e)),
                 if (cultCount > 0 && outcomes.isEmpty)
                   BigButton(label: 'Done', onTap: () => Navigator.of(context).maybePop())
                 else if (outcomes.isEmpty || unreadable == outcomes.length) ...[
-                  Center(child: Text(error ?? 'Couldn’t read tests from this file', textAlign: TextAlign.center, style: AppText.titleLarge)),
+                  Center(child: Text(errors.length > 1 ? 'Couldn’t read these files' : errors.firstOrNull ?? 'Couldn’t read tests from this file', textAlign: TextAlign.center, style: AppText.titleLarge)),
                   const SizedBox(height: 8),
-                  Text('No test values could be read. For photos, try again in good light with the whole page flat in the frame — or enter the values by hand.', textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: c.textSecondary)),
+                  if (errors.length > 1) Text(errors.join('\n'), textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: c.textSecondary))
+                  else if (errors.isEmpty) Text('No test values could be read. For photos, try again in good light with the whole page flat in the frame — or enter the values by hand.', textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: c.textSecondary)),
                   const SizedBox(height: 20),
                   if (outcomes.isNotEmpty) BigButton(label: 'Enter values by hand', icon: Icons.edit_rounded, onTap: () => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => ManualEntryScreen(memberId: memberId!, docId: outcomes.first.doc.id)))),
                   const SizedBox(height: 8),
@@ -278,7 +304,7 @@ class _UploadScreenState extends State<UploadScreen> {
                   Center(child: TextLink('Later', onTap: () => Navigator.of(context).maybePop())),
                 ],
               ],
-            ]),
+            ])),
           ),
         ]),
       ),

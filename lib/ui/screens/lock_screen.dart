@@ -77,7 +77,10 @@ class PinPad extends StatelessWidget {
 }
 
 class LockScreen extends StatefulWidget {
-  const LockScreen({super.key});
+  const LockScreen({super.key, this.onUnlocked});
+
+  /// Called once unlocked, when this screen was put over the open pages.
+  final VoidCallback? onUnlocked;
   @override
   State<LockScreen> createState() => _LockScreenState();
 }
@@ -123,6 +126,7 @@ class _LockScreenState extends State<LockScreen> {
   void _unlock() {
     final s = context.read<AppStore>();
     s.unlocked = true;
+    widget.onUnlocked?.call();
     s.changed();
   }
 

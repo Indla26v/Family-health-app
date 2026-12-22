@@ -29,7 +29,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
     final w = s.latestVital(m.id, VitalType.weight);
     final bmi = (w != null && m.heightCm != null && m.heightCm! > 0) ? w.a / ((m.heightCm! / 100) * (m.heightCm! / 100)) : null;
 
-    Widget kv(String k, String? v, {String placeholder = '[Add]', VoidCallback? onTap}) => InkWell(
+    Widget kv(String k, String? v, {String placeholder = 'Add', VoidCallback? onTap}) => InkWell(
           onTap: onTap ?? () => pushPage(context, ProfileEditScreen(memberId: m.id)),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 52),
@@ -37,7 +37,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(children: [
                 SizedBox(width: 128, child: Text(k, style: TextStyle(fontSize: 15, color: c.textSecondary))),
-                Expanded(child: Text(v == null || v.isEmpty ? placeholder : v, textAlign: TextAlign.right, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: v == null || v.isEmpty ? c.textSecondary.withValues(alpha: .8) : c.text))),
+                Expanded(child: Text(v == null || v.isEmpty ? placeholder : v, textAlign: TextAlign.right, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: v == null || v.isEmpty ? (placeholder == 'None recorded' ? c.textSecondary : c.accent) : c.text))),
               ]),
             ),
           ),
@@ -123,19 +123,19 @@ class _FamilyScreenState extends State<FamilyScreen> {
             child: Column(children: [
               kv('Blood group', m.bloodGroup),
               const Divider1(),
-              kv('Height', m.heightCm == null ? null : fmtHeight(m.heightCm!), placeholder: '[Add height]'),
+              kv('Height', m.heightCm == null ? null : fmtHeight(m.heightCm!), placeholder: 'Add height'),
               const Divider1(),
               kv('Weight', w == null ? null : '${w.a.toStringAsFixed(2)} kg · ${ago(w.at)}', placeholder: 'Log your weight'),
               const Divider1(),
               kv('BMI', bmi?.toStringAsFixed(2), placeholder: 'Add height to see'),
               const Divider1(),
-              kv('ABHA number', m.abha, placeholder: '[ABHA number]'),
+              kv('ABHA number', m.abha, placeholder: 'Add ABHA number'),
               const Divider1(),
-              kv('Insurance', m.insurance, placeholder: '[Insurer · policy no.]'),
+              kv('Insurance', m.insurance, placeholder: 'Add insurance'),
               const Divider1(),
               kv('Allergies', m.allergies, placeholder: 'None recorded'),
               const Divider1(),
-              kv('Family history', m.familyHistory, placeholder: '[Add]'),
+              kv('Family history', m.familyHistory, placeholder: 'Add'),
             ]),
           ),
         ])),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/strings.dart';
@@ -41,10 +42,11 @@ String fmtHeight(double cm) {
 
 String ago(DateTime d) {
   final now = DateTime.now();
-  final days = dayOnly(now).difference(dayOnly(d)).inDays;
+  // Counted between UTC midnights, so a clock change never makes a day 23 hours long.
+  final days = DateTime.utc(now.year, now.month, now.day).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
   if (days == 0) return 'Today, ${fmtTime(d)}';
   if (days == 1) return 'Yesterday';
-  if (days < 31) return '$days days ago';
+  if (days > 0 && days < 31) return '$days days ago';
   return fmtDate(d);
 }
 
@@ -79,30 +81,28 @@ class SurfaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final deco = BoxDecoration(
-      color: gradient == null ? (color ?? c.surface) : null,
-      gradient: gradient,
-      borderRadius: BorderRadius.circular(kRadiusCard),
-      border: borderColor == null ? Border.all(color: c.border.withValues(alpha: gradient == null && color == null ? .7 : 0), width: .8) : Border.all(color: borderColor!, width: 1.5),
-      boxShadow: [
-        BoxShadow(color: c.shadow, blurRadius: 24, spreadRadius: -4, offset: const Offset(0, 10)),
-        BoxShadow(color: c.shadow, blurRadius: 3, offset: const Offset(0, 1)),
-      ],
+    final radius = BorderRadius.circular(kRadiusCard);
+    BoxDecoration deco(bool pressed) => BoxDecoration(
+          // Tints are see-through: laid over the surface, so the shadow never shows through the card.
+          color: gradient == null ? (color == null ? c.surface : Color.alphaBlend(color!, c.surface)) : null,
+          gradient: gradient,
+          borderRadius: radius,
+          border: borderColor == null ? Border.all(color: c.border.withValues(alpha: gradient == null && color == null ? .7 : 0), width: .8) : Border.all(color: borderColor!, width: 1.5),
+          boxShadow: pressed ? c.pressedShadow : c.cardShadow,
+        );
+    // The Material sits on the card, so rows inside show their touch ripple (clipped to its corners).
+    final inner = Material(
+      type: MaterialType.transparency,
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
+      child: onTap == null ? Padding(padding: padding, child: child) : InkWell(borderRadius: radius, onTap: onTap, child: Padding(padding: padding, child: child)),
     );
-    final inner = Padding(padding: padding, child: child);
-    if (onTap == null) return Semantics(label: semanticLabel, container: semanticLabel != null, child: Container(decoration: deco, child: inner));
+    if (onTap == null) return Semantics(label: semanticLabel, container: semanticLabel != null, child: Container(decoration: deco(false), child: inner));
     return Semantics(
       button: true,
       label: semanticLabel,
-      child: Pressable(
-        child: Container(
-          decoration: deco,
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(kRadiusCard),
-            child: InkWell(borderRadius: BorderRadius.circular(kRadiusCard), onTap: onTap, child: inner),
-          ),
-        ),
+      child: Pressable.builder(
+        builder: (context, pressed) => AnimatedContainer(duration: motion(context), curve: kEaseOut, decoration: deco(pressed), child: inner),
       ),
     );
   }
@@ -216,7 +216,9 @@ class MemberSwitcher extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(999),
           onTap: tap,
-          child: Container(
+          child: AnimatedContainer(
+            duration: motion(context),
+            curve: kEaseOut,
             constraints: const BoxConstraints(minHeight: 38),
             padding: const EdgeInsets.fromLTRB(5, 5, 12, 5),
             decoration: BoxDecoration(
@@ -291,7 +293,7 @@ class MemberPicker extends StatelessWidget {
       child: Container(
         height: 40,
         padding: const EdgeInsets.fromLTRB(4, 4, 6, 4),
-        decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(999), boxShadow: [BoxShadow(color: c.shadow, blurRadius: 10, offset: const Offset(0, 3))]),
+        decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(999), boxShadow: c.controlShadow),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           MemberAvatar(sel, size: 32),
           const SizedBox(width: 6),
@@ -345,22 +347,24 @@ class RoundIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    return Semantics(
-      button: true,
-      label: label,
-      child: Material(
-        color: c.surface,
-        shape: const CircleBorder(),
-        elevation: 0,
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Container(
-            width: size,
-            height: size,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: c.shadow, blurRadius: 10, offset: const Offset(0, 3))]),
-            child: Icon(icon, size: 20, color: c.text),
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label: label,
+        child: Pressable(
+          scale: .92,
+          child: DecoratedBox(
+            decoration: BoxDecoration(shape: BoxShape.circle, color: c.surface, boxShadow: c.controlShadow),
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onTap,
+                child: SizedBox.square(dimension: size, child: Icon(icon, size: 20, color: c.text)),
+              ),
+            ),
           ),
         ),
       ),
@@ -419,49 +423,66 @@ class SectionTitle extends StatelessWidget {
 
 /// Large pill button. One primary per screen.
 class BigButton extends StatelessWidget {
-  const BigButton({super.key, required this.label, required this.onTap, this.icon, this.secondary = false, this.height = 44, this.fontSize = 15, this.danger = false, this.expand = true});
+  const BigButton({super.key, required this.label, required this.onTap, this.icon, this.secondary = false, this.height = 44, this.fontSize = 15, this.danger = false, this.expand = true, this.busy = false});
   final String label;
   final VoidCallback? onTap;
   final IconData? icon;
   final bool secondary, danger, expand;
+
+  /// Working: a spinner takes the label's place and taps are ignored.
+  final bool busy;
   final double height, fontSize;
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final bg = secondary ? c.surface : (danger ? c.danger : c.accent);
-    final fg = secondary ? c.accent : Colors.white;
-    final child = Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-      if (icon != null) ...[Icon(icon, size: fontSize + 8, color: fg), SizedBox(width: fontSize * .5)],
-      Flexible(child: Text(label, textAlign: TextAlign.center, style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w700, color: fg), maxLines: 2)),
-    ]);
-    final gradient = !secondary && !danger && onTap != null;
-    final btn = Material(
-      color: gradient ? Colors.transparent : (onTap == null ? c.border : bg),
-      borderRadius: BorderRadius.circular(999),
-      child: Ink(
-        decoration: gradient
-            ? BoxDecoration(gradient: c.gradient, borderRadius: BorderRadius.circular(999), boxShadow: [BoxShadow(color: c.accent.withValues(alpha: .28), blurRadius: 16, offset: const Offset(0, 6))])
-            : null,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: onTap,
-          child: Container(
-            height: height,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            alignment: Alignment.center,
-            decoration: secondary ? BoxDecoration(borderRadius: BorderRadius.circular(999), border: Border.all(color: c.border, width: 1.5)) : null,
-            child: child,
+    final enabled = onTap != null && !busy;
+    // The brand gradient (like the dock) keeps white text readable in dark mode too.
+    const brand = AppPalette.light;
+    final filled = !secondary && (enabled || busy);
+    final fg = secondary ? (danger ? c.danger : c.accent) : (filled ? Colors.white : c.textSecondary);
+    final radius = BorderRadius.circular(999);
+    final child = busy
+        ? SizedBox.square(dimension: fontSize + 7, child: CircularProgressIndicator(strokeWidth: 2.5, color: fg))
+        : Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (icon != null) ...[Icon(icon, size: fontSize + 8, color: fg), SizedBox(width: fontSize * .5)],
+            Flexible(child: Text(label, textAlign: TextAlign.center, style: TextStyle(fontSize: fontSize, height: 1.2, fontWeight: FontWeight.w700, color: fg), maxLines: 2)),
+          ]);
+    final btn = Semantics(
+      button: true,
+      enabled: enabled,
+      label: busy ? label : null,
+      child: AnimatedContainer(
+        duration: motion(context),
+        curve: kEaseOut,
+        decoration: BoxDecoration(
+          color: secondary ? c.surface : (filled ? null : c.border),
+          gradient: !filled ? null : (danger ? LinearGradient(colors: [brand.danger, brand.danger]) : brand.gradient),
+          borderRadius: radius,
+          border: secondary ? Border.all(color: c.border, width: 1.5) : null,
+          boxShadow: filled ? c.glow(danger ? brand.danger : brand.accent) : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: radius,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: enabled ? onTap : null,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: height),
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6), child: Align(heightFactor: 1, child: child)),
+            ),
           ),
         ),
       ),
     );
-    final pressed = Pressable(enabled: onTap != null, scale: .96, child: btn);
+    final pressed = Pressable(enabled: enabled, scale: .97, child: btn);
     return expand ? SizedBox(width: double.infinity, child: pressed) : pressed;
   }
 }
 
 class TextLink extends StatelessWidget {
-  const TextLink(this.label, {super.key, required this.onTap, this.icon});
+  const TextLink(this.label, {super.key, required this.onTap, this.icon, this.danger = false});
+  final bool danger;
   final String label;
   final VoidCallback onTap;
   final IconData? icon;
@@ -470,7 +491,7 @@ class TextLink extends StatelessWidget {
     final c = context.c;
     return TextButton(
       onPressed: onTap,
-      style: TextButton.styleFrom(minimumSize: const Size(48, 40), foregroundColor: c.accent, padding: const EdgeInsets.symmetric(horizontal: 12)),
+      style: TextButton.styleFrom(minimumSize: const Size(48, 40), foregroundColor: danger ? c.danger : c.accent, padding: const EdgeInsets.symmetric(horizontal: 12)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 6)],
         Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
@@ -512,21 +533,24 @@ class BannerCard extends StatelessWidget {
       'ok' => (c.ok, c.okTint),
       _ => (c.info, c.infoTint),
     };
-    return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
+    return Pressable(
+      enabled: onTap != null,
+      child: Material(
+        color: bg,
         borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(children: [
-            Icon(icon, size: 22, color: fg),
-            const SizedBox(width: 12),
-            Expanded(child: Text(text, style: const TextStyle(fontSize: 15, height: 22 / 16, fontWeight: FontWeight.w600))),
-            if (trailing != null) trailing! else if (onTap != null) Icon(Icons.chevron_right_rounded, color: c.textSecondary),
-          ]),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(children: [
+              Icon(icon, size: 22, color: fg),
+              const SizedBox(width: 12),
+              Expanded(child: Text(text, style: const TextStyle(fontSize: 15, height: 22 / 16, fontWeight: FontWeight.w600))),
+              if (trailing != null) trailing! else if (onTap != null) Icon(Icons.chevron_right_rounded, color: c.textSecondary),
+            ]),
+          ),
         ),
       ),
     );
@@ -547,9 +571,9 @@ class EmptyState extends StatelessWidget {
       padding: const EdgeInsets.all(32),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         TweenAnimationBuilder<double>(
-          tween: Tween(begin: reduceMotion(context) ? 1 : .6, end: 1),
-          duration: const Duration(milliseconds: 600),
-          curve: Curves.elasticOut,
+          tween: Tween(begin: reduceMotion(context) ? 1 : .88, end: 1),
+          duration: const Duration(milliseconds: 360),
+          curve: Curves.easeOutBack,
           builder: (_, v, child) => Transform.scale(scale: v, child: child),
           child: Container(
             width: 104,
@@ -656,7 +680,9 @@ class ChoiceChips<T> extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: () => onChanged(v),
-            child: Container(
+            child: AnimatedContainer(
+              duration: motion(context),
+              curve: kEaseOut,
               height: 38,
               constraints: const BoxConstraints(minWidth: 56),
               padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -670,6 +696,115 @@ class ChoiceChips<T> extends StatelessWidget {
           ),
         ),
     ]);
+  }
+}
+
+/// Two to four choices in one track; the thumb slides to the one picked.
+class SegmentedPill<T> extends StatelessWidget {
+  const SegmentedPill({super.key, required this.options, required this.value, required this.onChanged, this.height = 48, this.fontSize = 15});
+  final List<(T, String)> options;
+  final T value;
+  final ValueChanged<T> onChanged;
+  final double height, fontSize;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final index = options.indexWhere((o) => o.$1 == value);
+    final radius = BorderRadius.circular(12);
+    return Container(
+      height: height,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(16)),
+      child: Stack(fit: StackFit.expand, children: [
+        if (index >= 0)
+          AnimatedAlign(
+            duration: motion(context, kPageMotion),
+            curve: kEaseOut,
+            alignment: Alignment(options.length < 2 ? 0 : -1 + 2 * index / (options.length - 1), 0),
+            child: FractionallySizedBox(
+              widthFactor: 1 / options.length,
+              heightFactor: 1,
+              child: DecoratedBox(decoration: BoxDecoration(color: c.surface, borderRadius: radius, boxShadow: c.controlShadow)),
+            ),
+          ),
+        Material(
+          type: MaterialType.transparency,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (final (v, l) in options)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: v == value,
+                  child: InkWell(
+                    borderRadius: radius,
+                    onTap: () {
+                      if (v == value) return;
+                      HapticFeedback.selectionClick();
+                      onChanged(v);
+                    },
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: AnimatedDefaultTextStyle(
+                            duration: motion(context),
+                            style: DefaultTextStyle.of(context).style.merge(TextStyle(fontSize: fontSize, fontWeight: FontWeight.w700, color: v == value ? c.accent : c.textSecondary)),
+                            child: Text(l, maxLines: 1),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// "Step 2 of 4" as a row of bars that fill in turn.
+class StepBar extends StatelessWidget {
+  const StepBar({super.key, required this.step, this.total = 4});
+  final int step, total;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return ExcludeSemantics(
+      child: Row(children: [
+        for (var i = 0; i < total; i++)
+          Expanded(
+            child: AnimatedContainer(
+              duration: motion(context, kPageMotion),
+              curve: kEaseOut,
+              margin: EdgeInsets.only(right: i == total - 1 ? 0 : 6),
+              height: 6,
+              decoration: BoxDecoration(color: i <= step ? c.accent : c.border, borderRadius: BorderRadius.circular(3)),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// A rounded progress bar that glides to each new value instead of jumping.
+class SmoothProgress extends StatelessWidget {
+  const SmoothProgress({super.key, required this.value, this.height = 10});
+  final double value, height;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: value.clamp(0, 1)),
+      duration: motion(context, const Duration(milliseconds: 400)),
+      curve: kEaseOut,
+      builder: (_, v, _) => ClipRRect(
+        borderRadius: BorderRadius.circular(999),
+        child: LinearProgressIndicator(value: v, minHeight: height, color: c.accent, backgroundColor: c.border),
+      ),
+    );
   }
 }
 
@@ -687,6 +822,24 @@ class UnavailableMemberPage extends StatelessWidget {
   );
 }
 
+/// The sticky action at the bottom of a page. As the Scaffold's bottom bar, short
+/// messages float above it instead of covering the button; it rises with the keyboard.
+class BottomBar extends StatelessWidget {
+  const BottomBar({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.border))),
+        child: SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 12), child: child)),
+      ),
+    );
+  }
+}
+
 /// Scaffold body wrapper: header + scrolling content, honouring safe areas.
 class PageBody extends StatelessWidget {
   const PageBody({super.key, required this.header, required this.children, this.bottom, this.spacing = 12, this.padBottom = 24});
@@ -699,6 +852,7 @@ class PageBody extends StatelessWidget {
     final c = context.c;
     return Scaffold(
       backgroundColor: c.bg,
+      bottomNavigationBar: bottom == null ? null : BottomBar(child: bottom!),
       body: SafeArea(
         child: Column(children: [
           header,
@@ -710,12 +864,6 @@ class PageBody extends StatelessWidget {
               itemBuilder: (_, i) => i < 3 ? FadeSlideIn(index: i, child: children[i]) : children[i],
             ),
           ),
-          if (bottom != null)
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.border))),
-              child: bottom,
-            ),
         ]),
       ),
     );

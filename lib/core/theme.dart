@@ -45,6 +45,31 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// Primary buttons, the add button and hero cards.
   LinearGradient get gradient => LinearGradient(colors: [accent, accent2], begin: Alignment.topLeft, end: Alignment.bottomRight);
 
+  /// Resting elevation of a card: a tight contact shadow plus a wide, soft one.
+  List<BoxShadow> get cardShadow => [
+        BoxShadow(color: shadow, blurRadius: 2, offset: const Offset(0, 1)),
+        BoxShadow(color: _deeper(1.5), blurRadius: 22, spreadRadius: -6, offset: const Offset(0, 10)),
+      ];
+
+  /// The same card while a finger is on it: closer to the page.
+  List<BoxShadow> get pressedShadow => [
+        BoxShadow(color: shadow, blurRadius: 2, offset: const Offset(0, 1)),
+        BoxShadow(color: shadow, blurRadius: 10, spreadRadius: -4, offset: const Offset(0, 4)),
+      ];
+
+  /// Small floating controls: round header buttons, pills, the segmented thumb.
+  List<BoxShadow> get controlShadow => [
+        BoxShadow(color: shadow, blurRadius: 2, offset: const Offset(0, 1)),
+        BoxShadow(color: shadow, blurRadius: 10, offset: const Offset(0, 3)),
+      ];
+
+  /// Soft coloured light under a filled button or the hero card.
+  List<BoxShadow> glow(Color color, [double alpha = .24]) => [
+        BoxShadow(color: color.withValues(alpha: alpha), blurRadius: 18, spreadRadius: -4, offset: const Offset(0, 8)),
+      ];
+
+  Color _deeper(double by) => shadow.withValues(alpha: (shadow.a * by).clamp(0, 1));
+
   static const light = AppPalette(
     bg: Color(0xFFF4F6FB),
     surface: Color(0xFFFFFFFF),
@@ -93,7 +118,32 @@ class AppPalette extends ThemeExtension<AppPalette> {
   AppPalette copyWith() => this;
 
   @override
-  AppPalette lerp(ThemeExtension<AppPalette>? other, double t) => t < 0.5 ? this : (other as AppPalette? ?? this);
+  AppPalette lerp(ThemeExtension<AppPalette>? other, double t) {
+    if (other is! AppPalette) return this;
+    // Every colour blends, so switching light/dark is one smooth change.
+    Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
+    return AppPalette(
+      bg: mix(bg, other.bg),
+      surface: mix(surface, other.surface),
+      surfaceAlt: mix(surfaceAlt, other.surfaceAlt),
+      border: mix(border, other.border),
+      text: mix(text, other.text),
+      textSecondary: mix(textSecondary, other.textSecondary),
+      accent: mix(accent, other.accent),
+      accent2: mix(accent2, other.accent2),
+      accentTint: mix(accentTint, other.accentTint),
+      onAccent: mix(onAccent, other.onAccent),
+      ok: mix(ok, other.ok),
+      okTint: mix(okTint, other.okTint),
+      warn: mix(warn, other.warn),
+      warnTint: mix(warnTint, other.warnTint),
+      danger: mix(danger, other.danger),
+      dangerTint: mix(dangerTint, other.dangerTint),
+      info: mix(info, other.info),
+      infoTint: mix(infoTint, other.infoTint),
+      shadow: mix(shadow, other.shadow),
+    );
+  }
 }
 
 extension PaletteX on BuildContext {
@@ -143,10 +193,15 @@ ThemeData buildTheme(Brightness b) {
     }),
     splashFactory: InkSparkle.splashFactory,
     dialogTheme: DialogThemeData(backgroundColor: p.surface, surfaceTintColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28))),
-    popupMenuTheme: PopupMenuThemeData(color: p.surface, surfaceTintColor: Colors.transparent, elevation: 8, shadowColor: p.shadow, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+    popupMenuTheme: PopupMenuThemeData(color: p.surface, surfaceTintColor: Colors.transparent, elevation: 8, shadowColor: p.shadow.withValues(alpha: b == Brightness.light ? .28 : .6), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: p.accent, circularTrackColor: p.accentTint),
-    switchTheme: SwitchThemeData(trackOutlineColor: WidgetStateProperty.all(Colors.transparent)),
-    appBarTheme: AppBarTheme(backgroundColor: p.bg, foregroundColor: p.text, elevation: 0, scrolledUnderElevation: 0),
+    switchTheme: SwitchThemeData(
+      trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+      // Off must still read as a switch: a clear track with a white thumb.
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.accent : p.textSecondary.withValues(alpha: .35)),
+      thumbColor: WidgetStateProperty.all(Colors.white),
+    ),
+    appBarTheme: AppBarTheme(backgroundColor: p.bg, foregroundColor: p.text, titleTextStyle: base.textTheme.titleLarge?.copyWith(fontSize: 19, letterSpacing: -.3, fontWeight: FontWeight.w700, color: p.text), elevation: 0, scrolledUnderElevation: 0),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: p.text,

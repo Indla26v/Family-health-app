@@ -122,7 +122,7 @@ class _ReportPreviewState extends State<ReportPreview> {
               bottom: 12,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                decoration: BoxDecoration(gradient: c.gradient, borderRadius: BorderRadius.circular(999), boxShadow: [BoxShadow(color: c.shadow, blurRadius: 12, offset: const Offset(0, 4))]),
+                decoration: BoxDecoration(gradient: AppPalette.light.gradient, borderRadius: BorderRadius.circular(999), boxShadow: c.controlShadow),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   const Icon(Icons.open_in_full_rounded, size: 16, color: Colors.white),
                   const SizedBox(width: 6),
@@ -310,7 +310,7 @@ class _DocViewerScreenState extends State<DocViewerScreen> {
         else
           Text('No values were recorded from this file.', style: TextStyle(fontSize: 15, color: c.textSecondary)),
         BigButton(label: 'Add a missed test', secondary: true, icon: Icons.add_rounded, onTap: () => _add(d)),
-        Center(child: TextLink('Delete this report', icon: Icons.delete_outline_rounded, onTap: () => _delete(context, s, d))),
+        Center(child: TextLink('Delete this report', danger: true, icon: Icons.delete_outline_rounded, onTap: () => _delete(context, s, d))),
       ],
     );
   }

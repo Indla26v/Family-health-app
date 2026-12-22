@@ -105,6 +105,7 @@ void main() {
   }
 
   testWidgets('all screens', (t) async {
+    debugDisableShadows = false; // real, blurred shadows in the pictures
     final doc = store.docs.firstWhere((d) => d.status == DocStatus.needsReview && d.lab == 'Apollo Clinic');
     final failed = store.docs.firstWhere((d) => d.status == DocStatus.failed);
 
@@ -121,6 +122,10 @@ void main() {
     await shot(t, '00d_fresh_records', _tab(const RecordsScreen()), s: empty);
     await shot(t, '01_lock', const LockScreen());
     await shot(t, '02_today_admin', const HomeShell(), h: 1100);
+    store.selectedId = 'father';
+    await shot(t, '06c_health_father', _tab(const HealthScreen()), h: 1700);
+    await shot(t, '06d_health_father_dark', _tab(const HealthScreen()), h: 1100, dark: true);
+    store.selectedId = null;
     store.prefs.deviceUserId = 'son';
     await shot(t, '04_log_reading', const LogReadingScreen(memberId: 'father'));
     await shot(t, '04b_reading_history', const ReadingHistoryScreen(memberId: 'father'), h: 1100);
@@ -162,6 +167,7 @@ void main() {
     await shot(t, '27_reminder_te', ReminderScreen(dose: store.dosesOn(DateTime.now(), memberId: 'father').first));
     Lang.code = 'en';
     store.prefs.largeText = false;
+    debugDisableShadows = true;
   });
 }
 

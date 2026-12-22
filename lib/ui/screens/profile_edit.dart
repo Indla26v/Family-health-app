@@ -230,7 +230,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               field('Phone number', cPhone[i], type: TextInputType.phone),
             ]),
           ),
-        if (canDelete) BigButton(label: 'Remove ${m!.name}', secondary: true, icon: Icons.person_remove_rounded, onTap: _delete),
+        if (canDelete) BigButton(label: 'Remove ${m!.name}', secondary: true, danger: true, icon: Icons.person_remove_rounded, onTap: _delete),
       ],
     );
   }

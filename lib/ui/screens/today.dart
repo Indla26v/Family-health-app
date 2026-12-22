@@ -258,6 +258,7 @@ class _TodaySummary extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: AppPalette.light.gradient,
         borderRadius: BorderRadius.circular(kRadiusCard + 4),
+        boxShadow: context.c.glow(AppPalette.light.accent2, .22),
       ),
       child: Stack(clipBehavior: Clip.none, children: [
         const Positioned(top: -25, right: -15,
@@ -266,17 +267,28 @@ class _TodaySummary extends StatelessWidget {
           Text(tr(greeting), style: const TextStyle(fontSize: 15, color: Colors.white)),
           Text(name, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white)),
           const SizedBox(height: 12),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
             Expanded(child: stat(reports, 'Reports')),
             const SizedBox(width: 8),
             Expanded(child: stat(readings, 'Readings · 7d')),
             const SizedBox(width: 8),
             Expanded(child: Semantics(
               button: onReview != null,
-              child: InkWell(
-                onTap: onReview,
-                borderRadius: BorderRadius.circular(8),
-                child: stat(review, 'To review'),
+              child: Material(
+                // Reports waiting: a lighter tile with an arrow, so it reads as a button.
+                color: onReview == null ? Colors.transparent : const Color(0x2EFFFFFF),
+                borderRadius: BorderRadius.circular(14),
+                child: InkWell(
+                  onTap: onReview,
+                  borderRadius: BorderRadius.circular(14),
+                  child: Padding(
+                    padding: onReview == null ? EdgeInsets.zero : const EdgeInsets.fromLTRB(10, 6, 4, 6),
+                    child: Row(children: [
+                      Expanded(child: stat(review, 'To review')),
+                      if (onReview != null) const Icon(Icons.chevron_right_rounded, size: 20, color: Colors.white),
+                    ]),
+                  ),
+                ),
               ),
             )),
           ]),

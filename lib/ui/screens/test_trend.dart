@@ -39,9 +39,9 @@ class TestTrendScreen extends StatelessWidget {
         title: t.name,
         subtitle: '${m.name} · ${t.unit}',
         back: true,
-        trailing: IconButton(tooltip: glucose ? 'Log sugar' : 'Add a value by hand', onPressed: () => pushPage(context, glucose
+        trailing: RoundIconButton(label: glucose ? 'Log sugar' : 'Add a value by hand', icon: Icons.add_rounded, onTap: () => pushPage(context, glucose
           ? LogReadingScreen(memberId: m.id, mode: VitalType.sugar, afterMeal: t.key == 'ppbs')
-          : ManualEntryScreen(memberId: m.id, testKey: t.key)), icon: const Icon(Icons.add_circle_outline_rounded)),
+          : ManualEntryScreen(memberId: m.id, testKey: t.key))),
       ),
       children: [
         SurfaceCard(

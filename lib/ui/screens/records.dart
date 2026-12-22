@@ -5,6 +5,7 @@ import '../../core/theme.dart';
 import '../../data/catalog.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
+import '../../services/bulk.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
 import 'bulk_import.dart';
@@ -45,6 +46,7 @@ class DocRow extends StatelessWidget {
     };
     final count = doc.kind == DocKind.prescription ? (doc.testCount == 0 ? 'Prescription' : '${doc.testCount} items') : (doc.status == DocStatus.failed && doc.testCount == 0 ? '—' : '${doc.testCount} tests');
     return InkWell(
+      borderRadius: BorderRadius.circular(12),
       onTap: () => openDocFlow(context, doc),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 72),
@@ -140,14 +142,16 @@ class _RecordsScreenState extends State<RecordsScreen> {
     }
     final job = s.job;
     final jobOpen = job != null && job.done < job.total;
+    final jobStalled = BulkImporter.stalled(job);
 
     return Column(children: [
       ScreenHeader(
         title: tr('Records'),
         big: true,
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          RoundIconButton(icon: Icons.library_add_rounded, label: 'Import old reports', onTap: () => pushPage(context, const BulkImportScreen())),
+          const SizedBox(width: 8),
           const SettingsButton(),
-          IconButton(tooltip: 'Import old reports', onPressed: () => pushPage(context, const BulkImportScreen()), icon: const Icon(Icons.library_add_rounded)),
         ]),
       ),
       Expanded(
@@ -232,7 +236,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
                 ]),
                 const SizedBox(height: 12),
                 if (jobOpen) ...[
-                  BannerCard(icon: Icons.sync_rounded, tone: 'info', text: 'Importing ${job.byYear.keys.reduce((a, b) => a < b ? a : b)}–${job.byYear.keys.reduce((a, b) => a > b ? a : b)} · ${job.done} of ${job.total}', onTap: () => pushPage(context, const BulkImportScreen())),
+                  BannerCard(icon: jobStalled ? Icons.error_rounded : Icons.sync_rounded, tone: jobStalled ? 'warn' : 'info', text: jobStalled ? 'Import stopped at ${job.done} of ${job.total}' : '${job.paused ? 'Import paused' : 'Importing old reports'} · ${job.done} of ${job.total}', onTap: () => pushPage(context, const BulkImportScreen())),
                   const SizedBox(height: 12),
                 ],
                 if (review.isNotEmpty) ...[

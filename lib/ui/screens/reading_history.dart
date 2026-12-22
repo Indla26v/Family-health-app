@@ -62,10 +62,10 @@ class _ReadingHistoryScreenState extends State<ReadingHistoryScreen> {
               title: 'Reading history',
               subtitle: m.name,
               back: true,
-              trailing: IconButton(
-                tooltip: 'Log reading',
-                icon: const Icon(Icons.add_rounded),
-                onPressed: () => pushPage(
+              trailing: RoundIconButton(
+                label: 'Log reading',
+                icon: Icons.add_rounded,
+                onTap: () => pushPage(
                   context,
                   LogReadingScreen(
                     memberId: m.id,
@@ -78,10 +78,13 @@ class _ReadingHistoryScreenState extends State<ReadingHistoryScreen> {
             if (people.length > 1)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: kSide),
-                child: MemberPicker(
-                  members: people,
-                  selectedId: m.id,
-                  onSelect: (id) => setState(() => memberId = id),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: MemberPicker(
+                    members: people,
+                    selectedId: m.id,
+                    onSelect: (id) => setState(() => memberId = id),
+                  ),
                 ),
               ),
             Padding(
@@ -212,6 +215,7 @@ class _ReadingHistoryScreenState extends State<ReadingHistoryScreen> {
                                               if (confirmed &&
                                                   context.mounted) {
                                                 s.deleteVital(v.id);
+                                                toast(context, 'Reading deleted', ok: true);
                                               }
                                             },
                                           ),

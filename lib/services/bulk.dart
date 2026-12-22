@@ -10,7 +10,15 @@ class BulkImporter {
   static String? _memberId;
   static bool get hasQueue => _queue.isNotEmpty;
 
+  /// A loop is still working through [_queue] (pausing only stops it after the
+  /// file being read, so resuming straight away must not start a second one).
+  static bool _looping = false;
+
+  /// The files are gone but the job isn't finished: the app was closed part-way.
+  static bool stalled(ImportJob? j) => j != null && j.done < j.total && !j.running && !hasQueue;
+
   static Future<void> start(AppStore s, String memberId, List<PickedFile> files) async {
+    if (_looping || files.isEmpty) return;
     _queue = [...files];
     _memberId = memberId;
     s.job = ImportJob(total: files.length, done: 0, needReview: 0, byYear: {0: [files.length, 0, 0]}, running: true);
@@ -24,7 +32,7 @@ class BulkImporter {
     j.paused = false;
     j.running = true;
     s.changed();
-    await _run(s);
+    if (!_looping) await _run(s);
   }
 
   static void pause(AppStore s) {
@@ -33,7 +41,15 @@ class BulkImporter {
   }
 
   static Future<void> _run(AppStore s) async {
-    final j = s.job!;
+    _looping = true;
+    try {
+      await _readQueue(s, s.job!);
+    } finally {
+      _looping = false;
+    }
+  }
+
+  static Future<void> _readQueue(AppStore s, ImportJob j) async {
     while (_queue.isNotEmpty && !j.paused) {
       final f = _queue.first;
       try {

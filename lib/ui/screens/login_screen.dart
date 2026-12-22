@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../data/store.dart';
 import '../../services/api_client.dart';
 import '../../services/sync_service.dart';
+import '../widgets/common.dart';
 
 /// Sign in to the family's cloud account so this phone syncs with the web app
 /// ([kDefaultApiBase]). Shown on first start and from Settings.
@@ -52,11 +53,11 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       if (widget.fromSettings) Navigator.of(context).pop(true);
     } on ApiException catch (e) {
-      setState(() => _error = e.status == 429 ? e.message : (e.status == 401 ? 'That email or password is not right' : e.message));
+      if (mounted) setState(() => _error = e.status == 429 ? e.message : (e.status == 401 ? 'That email or password is not right' : e.message));
     } on OfflineException {
-      setState(() => _error = 'Can’t reach the server. Check your internet.');
+      if (mounted) setState(() => _error = 'Can’t reach the server. Check your internet.');
     } catch (e) {
-      setState(() => _error = 'Sign-in failed: $e');
+      if (mounted) setState(() => _error = 'Sign-in failed: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -84,7 +85,7 @@ class _LoginScreenState extends State<LoginScreen> {
               child: AutofillGroup(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if (!widget.fromSettings) ...[
-                    Icon(Icons.favorite_rounded, size: 56, color: c.accent),
+                    const Center(child: AppLogo(size: 72)),
                     const SizedBox(height: 12),
                     const Text('Family Health', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 8),
@@ -123,20 +124,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text('Another family’s records will be removed from this phone (they stay online).', style: TextStyle(fontSize: 13, color: c.textSecondary)),
                   ],
                   const SizedBox(height: 20),
-                  SizedBox(
-                    height: 52,
-                    child: FilledButton(
-                      onPressed: _busy ? null : _signIn,
-                      child: _busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : const Text('Sign in', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                    ),
-                  ),
+                  BigButton(label: 'Sign in', height: 52, fontSize: 17, busy: _busy, onTap: _signIn),
+                  const SizedBox(height: 4),
                   TextButton(onPressed: _busy ? null : _forgot, child: const Text('Forgot password?')),
                   const SizedBox(height: 8),
-                  OutlinedButton(
-                    onPressed: _busy ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SignUpScreen())),
-                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                    child: const Text('Create an account', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                  ),
+                  BigButton(label: 'Create an account', secondary: true, height: 48, fontSize: 16, onTap: _busy ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SignUpScreen()))),
                   const SizedBox(height: 8),
                   Text('Joining your family? Use the invite link from its owner instead.', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: c.textSecondary)),
                 ]),
@@ -270,15 +262,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     Text(_error!, style: TextStyle(color: c.danger, fontWeight: FontWeight.w600)),
                   ],
                   const SizedBox(height: 20),
-                  SizedBox(
-                    height: 52,
-                    child: FilledButton(
-                      onPressed: _busy ? null : (_codeSent ? _finish : _start),
-                      child: _busy
-                          ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-                          : Text(_codeSent ? 'Create my account' : 'Continue', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                    ),
-                  ),
+                  BigButton(label: _codeSent ? 'Create my account' : 'Continue', height: 52, fontSize: 17, busy: _busy, onTap: _codeSent ? _finish : _start),
                   if (_codeSent) ...[
                     TextButton(onPressed: _busy ? null : _start, child: const Text('Send a new code')),
                     TextButton(onPressed: _busy ? null : () => setState(() => _codeSent = false), child: const Text('Change the email')),
