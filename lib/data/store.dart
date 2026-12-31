@@ -13,6 +13,7 @@ import '../core/strings.dart';
 import 'catalog.dart';
 import 'cult_fit.dart';
 import 'health_reading.dart';
+import '../features/health_review/health_review_module.dart';
 import 'models.dart';
 import 'sync_state.dart';
 import 'reading_metric.dart';
@@ -51,6 +52,7 @@ class AppStore extends ChangeNotifier {
   Map<String, Map<ReadingMetric, List<Vital>>>? _readingIndex;
   List<Appointment> appts = [];
   List<Checkup> checkups = [];
+  List<HealthReview> savedReviews = [];
   ImportJob? job;
 
   /// Member filter on Today / Medicines / Health (null = everyone).
@@ -91,6 +93,7 @@ class AppStore extends ChangeNotifier {
     _readingIndex = null;
     appts = [];
     checkups = [];
+    savedReviews = [];
     job = null;
     sync.reset();
   }
@@ -110,6 +113,7 @@ class AppStore extends ChangeNotifier {
     _readingIndex = null;
     appts = list('appts', Appointment.fromJson);
     checkups = list('checkups', Checkup.fromJson);
+    savedReviews = list('savedReviews', HealthReview.fromJson);
     logs.clear();
     for (final l in list('logs', DoseLog.fromJson)) {
       logs[l.key] = l;
@@ -128,6 +132,7 @@ class AppStore extends ChangeNotifier {
         'vitals': vitals.map((e) => e.toJson()).toList(),
         'appts': appts.map((e) => e.toJson()).toList(),
         'checkups': checkups.map((e) => e.toJson()).toList(),
+        'savedReviews': savedReviews.map((e) => e.toJson()).toList(),
         'job': job?.toJson(),
         'sync': sync.toJson(),
       };
@@ -269,6 +274,7 @@ class AppStore extends ChangeNotifier {
     removeVitalsWhere((v) => v.memberId == id);
     appts.removeWhere((a) => a.memberId == id);
     checkups.removeWhere((c) => c.memberId == id);
+    savedReviews.removeWhere((r) => r.memberId == id);
     if (selectedId == id) selectedId = null;
     changed();
   }
@@ -644,6 +650,55 @@ class AppStore extends ChangeNotifier {
   void markCheckupDone(Checkup c, DateTime date) {
     c.last = date;
     changed();
+  }
+
+  // ---------------------------------------------------------------- saved reviews
+  HealthReview? findSavedReview(ReviewKind kind, {String? memberId, required int year, int? month}) {
+    for (final r in savedReviews) {
+      if (r.sameSlot(kind, memberId, year, month)) return r;
+    }
+    return null;
+  }
+
+  List<HealthReview> savedReviewsFor({ReviewKind? kind, String? memberId, bool filterByMember = false}) {
+    final list = savedReviews.where((r) {
+      if (kind != null && r.kind != kind) return false;
+      if (filterByMember && r.memberId != memberId) return false;
+      return true;
+    }).toList();
+    list.sort((a, b) {
+      final y = b.year.compareTo(a.year);
+      if (y != 0) return y;
+      if (a.kind != b.kind) return a.kind == ReviewKind.yearly ? -1 : 1;
+      final m = (b.month ?? 0).compareTo(a.month ?? 0);
+      if (m != 0) return m;
+      return b.updatedAt.compareTo(a.updatedAt);
+    });
+    return list;
+  }
+
+  /// Saves (or updates in place) a monthly/yearly review snapshot for Settings.
+  HealthReview saveReview(HealthReview review) {
+    final idx = savedReviews.indexWhere(
+      (r) => r.id == review.id || r.sameSlot(review.kind, review.memberId, review.year, review.month),
+    );
+    final now = DateTime.now();
+    final saved = idx < 0
+        ? review.copyWith(updatedAt: now)
+        : review.copyWith(id: savedReviews[idx].id, createdAt: savedReviews[idx].createdAt, updatedAt: now);
+    if (idx < 0) {
+      savedReviews.add(saved);
+    } else {
+      savedReviews[idx] = saved;
+    }
+    changed();
+    return saved;
+  }
+
+  void deleteReview(String id) {
+    final before = savedReviews.length;
+    savedReviews.removeWhere((r) => r.id == id);
+    if (savedReviews.length != before) changed();
   }
 
   // ---------------------------------------------------------------- insights

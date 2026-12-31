@@ -126,4 +126,12 @@ const _te = <String, String>{
   'Vitamins': 'విటమిన్లు',
   'Prostate': 'ప్రోస్టేట్',
   'Gall bladder': 'పిత్తాశయం',
+  // Health reviews
+  'Health reviews': 'ఆరోగ్య సమీక్షలు',
+  'Monthly & yearly reviews': 'నెలవారీ & వార్షిక సమీక్షలు',
+  'Year in Review': 'సంవత్సరపు ఆరోగ్య సమీక్ష',
+  'Monthly Review': 'నెలవారీ ఆరోగ్య సమీక్ష',
+  'Saved reviews': 'సేవ్ చేసిన సమీక్షలు',
+  'Save to Settings': 'సెట్టింగ్‌లలో సేవ్ చేయి',
+  'Saved in Settings': 'సెట్టింగ్‌లలో సేవ్ అయింది',
 };

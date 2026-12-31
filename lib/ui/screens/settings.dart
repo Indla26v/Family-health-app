@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../core/strings.dart';
 import '../../core/features.dart';
 import '../../core/theme.dart';
+import '../../features/health_review/health_review_module.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../services/app_update.dart';
@@ -172,6 +173,7 @@ class SettingsScreen extends StatelessWidget {
             }),
           ],
         ]),
+        HealthReviewsSettingsGroup(store: s),
         group('Appearance & language', [
           inline(Icons.translate_rounded, tr('Language'), segmented([('en', 'English'), ('te', 'తెలుగు')], p.lang, s.setLang)),
           inline(Icons.contrast_rounded, 'Theme', segmented([('system', 'Auto'), ('light', 'Light'), ('dark', 'Dark')], p.darkMode, (v) => s.setPref((x) => x.darkMode = v))),

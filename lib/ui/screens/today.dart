@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/features.dart';
 import '../../core/strings.dart';
 import '../../core/theme.dart';
+import '../../features/health_review/health_review_module.dart';
 import '../../data/models.dart';
 import '../../data/reading_metric.dart';
 import '../../services/app_update.dart';
@@ -117,6 +118,13 @@ class _TodayScreenState extends State<TodayScreen> {
                 onTap: () => pushPage(context, LogReadingScreen(memberId: sel)),
               )),
             ]),
+            const SizedBox(height: 12),
+            ReviewReplayCard(
+              store: s,
+              year: now.year,
+              memberName: who,
+              memberId: sel,
+            ),
             const SizedBox(height: 12),
             if (updates != null && !updating && updates.available != null) ...[
               UpdateBanner(u: updates),
