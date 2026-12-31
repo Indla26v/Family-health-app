@@ -10,13 +10,9 @@ import '../../../engine/review_transitions.dart';
 /// Chapter 05 — Deep Botanical Teal world: full-bleed breathing topographic contour
 /// ripples behind borderless asymmetric vital callouts (pure magazine layout, no boxes!).
 class Ch05LivingPulse extends StatefulWidget {
-  const Ch05LivingPulse({
-    super.key,
-    required this.review,
-    required this.active,
-    required this.edition,
-  });
+  const Ch05LivingPulse({super.key, required this.review, required this.metric, required this.active, required this.edition});
 
+  final ReviewMetricSpotlight metric;
   final HealthReview review;
   final bool active;
   final ReviewEdition edition;
@@ -26,10 +22,8 @@ class Ch05LivingPulse extends StatefulWidget {
 }
 
 class _Ch05LivingPulseState extends State<Ch05LivingPulse> with SingleTickerProviderStateMixin {
-  late final AnimationController _ripple = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 10),
-  );
+  bool _details = false;
+  late final AnimationController _ripple = AnimationController(vsync: this, duration: const Duration(seconds: 10));
 
   @override
   void didChangeDependencies() {
@@ -52,26 +46,9 @@ class _Ch05LivingPulseState extends State<Ch05LivingPulse> with SingleTickerProv
   Widget build(BuildContext context) {
     final p = widget.edition.palette;
     final t = widget.edition.typography;
-    final r = widget.review;
 
-    final rows = <(String, String, String, String)>[
-      if (r.avgBpSys != null && r.avgBpDia != null)
-        ('BLOOD PRESSURE', '${r.avgBpSys!.round()}/${r.avgBpDia!.round()}', 'mmHg', 'Avg across ${r.bpReadingsCount} readings'),
-      if (r.avgFastingSugar != null)
-        ('FASTING SUGAR', '${r.avgFastingSugar!.round()}', 'mg/dL', 'Avg across ${r.sugarReadingsCount} sugar logs'),
-      if (r.latestWeight != null)
-        (
-          'WEIGHT',
-          r.latestWeight!.toStringAsFixed(1),
-          'kg',
-          r.weightDelta == null || r.weightDelta!.abs() < 0.05
-              ? 'Steady across ${r.weightReadingsCount} logs'
-              : '${r.weightDelta! > 0 ? 'Up' : 'Down'} ${r.weightDelta!.abs().toStringAsFixed(1)} kg in period',
-        ),
-      if (r.avgSpo2 != null)
-        ('OXYGEN (SPO2)', '${r.avgSpo2!.round()}', '%', 'Avg across ${r.spo2ReadingsCount} readings'),
-    ];
-
+    const accent = Color(0xFFB7FA57);
+    final rows = [widget.metric];
     return ColoredBox(
       color: p.botanical,
       child: Stack(
@@ -80,105 +57,121 @@ class _Ch05LivingPulseState extends State<Ch05LivingPulse> with SingleTickerProv
           AnimatedBuilder(
             animation: _ripple,
             builder: (_, _) => CustomPaint(
-              painter: _ContourPainter(t: _ripple.value, lineColor: p.tealBright),
+              painter: _ContourPainter(t: _ripple.value, lineColor: accent),
             ),
           ),
           const GrainTextureOverlay(opacity: 0.045),
           SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(26, 86, 26, 72),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                  EditorialReveal(
-                    active: widget.active,
-                    delayMs: 30,
-                    child: Text(
-                      'THE LIVING PULSE',
-                      style: t.monoLabel(size: 11, color: p.tealBright, letterSpacing: 1.8),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  EditorialReveal(
-                    active: widget.active,
-                    delayMs: 100,
-                    child: Text(
-                      rows.isEmpty ? 'Quiet baseline.' : '${r.vitalsCount} moments\nlistened in.',
-                      style: t.display(size: 40, color: p.paper, height: 1.0, letterSpacing: -1.6),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  if (rows.isEmpty)
-                    EditorialReveal(
-                      active: widget.active,
-                      delayMs: 200,
-                      child: Text(
-                        'Log BP, sugar, weight, or SpO2 anytime to trace your steady baseline here.',
-                        style: t.editorial(size: 24, color: p.paper.withValues(alpha: 0.8)),
-                      ),
-                    )
-                  else
-                    for (var i = 0; i < rows.length; i++)
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(26, 90, 26, 72),
+              child: Center(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       EditorialReveal(
                         active: widget.active,
-                        delayMs: 180 + i * 80,
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              top: BorderSide(color: p.tealBright.withValues(alpha: 0.24)),
-                              bottom: i == rows.length - 1
-                                  ? BorderSide(color: p.tealBright.withValues(alpha: 0.24))
-                                  : BorderSide.none,
+                        delayMs: 30,
+                        child: Text('THE LIVING PULSE', style: t.monoLabel(size: 11, color: accent, letterSpacing: 1.8)),
+                      ),
+                      const SizedBox(height: 10),
+                      EditorialReveal(
+                        active: widget.active,
+                        delayMs: 100,
+                        child: Text(widget.metric.label, style: t.display(size: 38, color: Colors.white, height: 1.0, letterSpacing: -1.8)),
+                      ),
+                      const SizedBox(height: 28),
+                      for (var i = 0; i < rows.length; i++)
+                        EditorialReveal(
+                          active: widget.active,
+                          delayMs: 140 + i * 80,
+                          offsetY: 14,
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(28),
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [accent.withValues(alpha: 0.18), accent.withValues(alpha: 0.04)],
+                              ),
+                              border: Border.all(color: accent.withValues(alpha: 0.3)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(height: 6),
+                                _ReadingReveal(
+                                  value: rows[i].latestText,
+                                  unit: rows[i].unit,
+                                  active: widget.active,
+                                  style: t.display(size: 64, color: accent, letterSpacing: -3.5, tabular: true),
+                                ),
+                                if (_details && rows[i].previousText.isNotEmpty)
+                                  Text('Previous ${rows[i].previousText} ${rows[i].unit}', style: t.display(size: 16, color: Colors.white)),
+                                if (rows[i].deltaText.isNotEmpty) Text(rows[i].deltaText, style: t.display(size: 18, color: Colors.white)),
+                                if (_details || rows[i].statusWord == "Last tested")
+                                  Text(rows[i].dates, style: t.display(size: 14, color: p.paper.withValues(alpha: 0.84))),
+                              ],
                             ),
                           ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(rows[i].$1, style: t.monoLabel(size: 10, color: p.tealBright, letterSpacing: 1.3)),
-                                    const SizedBox(height: 2),
-                                    Text(rows[i].$4, style: t.editorial(size: 18, color: p.paper.withValues(alpha: 0.72))),
-                                  ],
-                                ),
-                              ),
-                              Text(
-                                rows[i].$2,
-                                style: t.display(size: 38, color: p.paper, tabular: true, letterSpacing: -1.4),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                rows[i].$3,
-                                style: t.monoLabel(size: 11, color: p.tealBright.withValues(alpha: 0.9), letterSpacing: 0),
-                              ),
-                            ],
-                          ),
                         ),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(foregroundColor: accent),
+                        onPressed: () => setState(() => _details = !_details),
+                        icon: Icon(_details ? Icons.expand_less : Icons.expand_more),
+                        label: Text(_details ? 'Show less' : 'Show details'),
                       ),
-                  if (r.cultFitCount > 0) ...[
-                    const SizedBox(height: 16),
-                    EditorialReveal(
-                      active: widget.active,
-                      delayMs: 420,
-                      child: Text(
-                        'Plus ${r.cultFitCount} Cult Smart Scale body composition scan${r.cultFitCount == 1 ? '' : 's'}.',
-                        style: t.editorial(size: 19, color: p.tealBright.withValues(alpha: 0.85)),
-                      ),
-                    ),
-                  ],
-                ],
+                    ],
+                  ),
+                ),
               ),
-            ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ReadingReveal extends StatelessWidget {
+  const _ReadingReveal({required this.value, required this.unit, required this.active, required this.style});
+
+  final String value;
+  final String unit;
+  final bool active;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = value.split('/');
+    final animate = active && !reduceMotion(context) && parts.every((part) => double.tryParse(part)?.isFinite ?? false);
+    return Semantics(
+      label: '$value $unit',
+      excludeSemantics: true,
+      child: TweenAnimationBuilder<double>(
+        key: ValueKey(animate),
+        tween: Tween(begin: animate ? 0.0 : 1.0, end: 1.0),
+        duration: animate ? const Duration(milliseconds: 950) : Duration.zero,
+        curve: Curves.easeOutQuart,
+        builder: (_, progress, _) {
+          final display = progress == 1
+              ? value
+              : parts
+                    .map((part) {
+                      final decimal = part.indexOf('.');
+                      final precision = decimal < 0 ? 0 : part.length - decimal - 1;
+                      return (double.parse(part) * progress).toStringAsFixed(precision);
+                    })
+                    .join('/');
+          return FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text('$display $unit', style: style),
+          );
+        },
       ),
     );
   }

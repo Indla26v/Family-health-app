@@ -3,13 +3,7 @@ import 'package:flutter/material.dart';
 import 'data/health_review.dart';
 
 /// Transition grammar assigned per chapter inside a [ReviewEdition].
-enum ReviewTransitionKind {
-  irisExpand,
-  verticalCurtain,
-  chromaticWipe,
-  parallaxSlide,
-  depthScale,
-}
+enum ReviewTransitionKind { irisExpand, verticalCurtain, chromaticWipe, parallaxSlide, depthScale }
 
 /// Callbacks supplied by the story engine to chapter slides.
 @immutable
@@ -43,13 +37,8 @@ class ReviewChapterCallbacks {
   final String userNote;
 }
 
-typedef ReviewChapterBuilder = Widget Function(
-  BuildContext context,
-  HealthReview review,
-  bool active,
-  ReviewEdition edition,
-  ReviewChapterCallbacks callbacks,
-);
+typedef ReviewChapterBuilder =
+    Widget Function(BuildContext context, HealthReview review, bool active, ReviewEdition edition, ReviewChapterCallbacks callbacks);
 
 /// One self-contained chapter in a yearly Review Edition.
 @immutable
@@ -64,6 +53,7 @@ class ReviewChapterSpec {
     required this.transition,
     required this.builder,
     this.isAvailable,
+    this.autoAdvance,
   });
 
   final String id;
@@ -74,6 +64,7 @@ class ReviewChapterSpec {
   final bool isLightWorld;
   final ReviewTransitionKind transition;
   final ReviewChapterBuilder builder;
+  final Duration? autoAdvance;
 
   /// Optional predicate to omit chapters when irrelevant (e.g. family arc for 1 person).
   final bool Function(HealthReview review)? isAvailable;
@@ -82,34 +73,19 @@ class ReviewChapterSpec {
 /// Selectable collectible poster template for the finale & Reviews Hub export.
 @immutable
 class ReviewPosterTemplate {
-  const ReviewPosterTemplate({
-    required this.id,
-    required this.name,
-    required this.swatch,
-    required this.isLight,
-    required this.builder,
-  });
+  const ReviewPosterTemplate({required this.id, required this.name, required this.swatch, required this.isLight, required this.builder});
 
   final String id;
   final String name;
   final Color swatch;
   final bool isLight;
-  final Widget Function(
-    BuildContext context,
-    HealthReview review,
-    ReviewEdition edition,
-    String note,
-  ) builder;
+  final Widget Function(BuildContext context, HealthReview review, ReviewEdition edition, String note) builder;
 }
 
 /// Typographic pairing for a Review Edition (bundled offline — zero network).
 @immutable
 class ReviewTypography {
-  const ReviewTypography({
-    required this.displayFamily,
-    required this.editorialFamily,
-    this.bodyFamily,
-  });
+  const ReviewTypography({required this.displayFamily, required this.editorialFamily, this.bodyFamily});
 
   final String displayFamily;
   final String editorialFamily;
@@ -122,16 +98,15 @@ class ReviewTypography {
     double height = 1.0,
     double letterSpacing = -0.8,
     bool tabular = false,
-  }) =>
-      TextStyle(
-        fontFamily: displayFamily,
-        fontSize: size,
-        fontWeight: weight,
-        height: height,
-        letterSpacing: letterSpacing,
-        color: color,
-        fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
-      );
+  }) => TextStyle(
+    fontFamily: displayFamily,
+    fontSize: size,
+    fontWeight: weight,
+    height: height,
+    letterSpacing: letterSpacing,
+    color: color,
+    fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+  );
 
   TextStyle editorial({
     required double size,
@@ -139,23 +114,17 @@ class ReviewTypography {
     bool italic = true,
     double height = 1.15,
     double letterSpacing = -0.2,
-  }) =>
-      TextStyle(
-        fontFamily: editorialFamily,
-        fontStyle: italic ? FontStyle.italic : FontStyle.normal,
-        fontSize: size,
-        fontWeight: FontWeight.w400,
-        height: height,
-        letterSpacing: letterSpacing,
-        color: color,
-      );
+  }) => TextStyle(
+    fontFamily: editorialFamily,
+    fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+    fontSize: size,
+    fontWeight: FontWeight.w400,
+    height: height,
+    letterSpacing: letterSpacing,
+    color: color,
+  );
 
-  TextStyle monoLabel({
-    required double size,
-    required Color color,
-    FontWeight weight = FontWeight.w600,
-    double letterSpacing = 1.4,
-  }) =>
+  TextStyle monoLabel({required double size, required Color color, FontWeight weight = FontWeight.w600, double letterSpacing = 1.4}) =>
       TextStyle(
         fontFamily: bodyFamily ?? displayFamily,
         fontSize: size,
@@ -202,12 +171,12 @@ class ReviewEditionPalette {
   final Color sky;
 
   Color forTone(String tone) => switch (tone) {
-        'ok' => emerald,
-        'warn' => amber,
-        'danger' => coral,
-        'accent' => tealBright,
-        _ => indigoBright,
-      };
+    'ok' => emerald,
+    'warn' => amber,
+    'danger' => coral,
+    'accent' => tealBright,
+    _ => indigoBright,
+  };
 }
 
 /// Full pluggable contract for an annual Review Design Edition.
@@ -236,14 +205,14 @@ class ReviewEdition {
   final String tagline;
   final ReviewEditionPalette palette;
   final ReviewTypography typography;
-  final List<ReviewChapterSpec> chapters;
+  final List<ReviewChapterSpec> Function(HealthReview) chapters;
   final List<ReviewPosterTemplate> posters;
   final Duration autoAdvance;
 
   List<ReviewChapterSpec> chaptersFor(HealthReview review) => [
-        for (final c in chapters)
-          if (c.isAvailable == null || c.isAvailable!(review)) c,
-      ];
+    for (final c in chapters(review))
+      if (c.isAvailable == null || c.isAvailable!(review)) c,
+  ];
 
   ReviewPosterTemplate posterById(String? posterId) {
     if (posterId != null) {

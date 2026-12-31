@@ -1,22 +1,16 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 
 import '../../../../../ui/widgets/motion.dart';
 import '../../../data/health_review.dart';
 import '../../../edition_contract.dart';
 import '../../../engine/review_transitions.dart';
+import '../background_art.dart';
 
-/// Chapter 06 — Royal Indigo world: Family Health's signature Multi-Year Elevation Arc
-/// (something Spotify & Apple Music can't do!). Shows real long-term progress across years.
+/// Calendar-aligned history with explicit gaps for missing readings.
 class Ch06MultiYear extends StatefulWidget {
-  const Ch06MultiYear({
-    super.key,
-    required this.review,
-    required this.active,
-    required this.edition,
-  });
+  const Ch06MultiYear({super.key, required this.review, required this.metric, required this.active, required this.edition});
 
+  final ReviewMetricSpotlight metric;
   final HealthReview review;
   final bool active;
   final ReviewEdition edition;
@@ -26,15 +20,13 @@ class Ch06MultiYear extends StatefulWidget {
 }
 
 class _Ch06MultiYearState extends State<Ch06MultiYear> with SingleTickerProviderStateMixin {
-  late final AnimationController _draw = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1150),
-  );
+  bool _details = false;
+  late final AnimationController _draw = AnimationController(vsync: this, duration: const Duration(milliseconds: 1150));
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (reduceMotion(context)) {
+    if (reduceMotion(context) || !widget.active) {
       _draw.value = 1;
     } else if (widget.active && _draw.status == AnimationStatus.dismissed) {
       _draw.forward();
@@ -44,14 +36,12 @@ class _Ch06MultiYearState extends State<Ch06MultiYear> with SingleTickerProvider
   @override
   void didUpdateWidget(Ch06MultiYear old) {
     super.didUpdateWidget(old);
-    if (reduceMotion(context)) {
+    if (reduceMotion(context) || !widget.active) {
       _draw.value = 1;
       return;
     }
     if (widget.active && !old.active) {
       _draw.forward(from: 0);
-    } else if (!widget.active && old.active) {
-      _draw.value = 0;
     }
   }
 
@@ -66,123 +56,116 @@ class _Ch06MultiYearState extends State<Ch06MultiYear> with SingleTickerProvider
     final p = widget.edition.palette;
     final t = widget.edition.typography;
     final r = widget.review;
-    final arc = r.multiYearArc;
-    final metricPts = arc.where((e) => e.keyMetricValue != null).toList();
-    final hasMetricArc = metricPts.length >= 2;
-    final firstYear = arc.isNotEmpty ? arc.first.year : r.year;
-    final lastYear = arc.isNotEmpty ? arc.last.year : r.year;
-    final yearsSpan = max(1, lastYear - firstYear + 1);
-
-    final headline = hasMetricArc
-        ? '${metricPts.first.keyMetricLabel}\n${_fmt(metricPts.first.keyMetricValue!)} to ${_fmt(metricPts.last.keyMetricValue!)} ${metricPts.last.keyMetricUnit}'
-        : '$yearsSpan years of\nrecorded care.';
+    const accent = Color(0xFFF2A9FF);
+    final count = r.isYearly ? 5 : 6;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    String period(int i) {
+      if (r.isYearly) return '${r.year - count + 1 + i}';
+      final d = DateTime(r.year, r.month! - count + 1 + i);
+      return '${months[d.month - 1]} ${d.year % 100}';
+    }
 
     return ColoredBox(
       color: p.indigoDeep,
       child: Stack(
         fit: StackFit.expand,
         children: [
+          ReviewBackgroundArt(motif: ReviewBackgroundMotif.ribbons, color: accent),
           const GrainTextureOverlay(opacity: 0.045),
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(26, 86, 26, 72),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  EditorialReveal(
-                    active: widget.active,
-                    delayMs: 30,
-                    child: Text(
-                      'THE LONG ARC · $firstYear–$lastYear',
-                      style: t.monoLabel(size: 11, color: p.tealBright, letterSpacing: 1.8),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  EditorialReveal(
-                    active: widget.active,
-                    delayMs: 110,
-                    child: Text(
-                      headline,
-                      style: t.display(size: 38, color: p.paper, height: 1.04, letterSpacing: -1.4),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  EditorialReveal(
-                    active: widget.active,
-                    delayMs: 180,
-                    child: Text(
-                      hasMetricArc
-                          ? 'Tracked steadily across ${metricPts.length} calendar years.'
-                          : 'Every saved year adds depth to your family timeline.',
-                      style: t.editorial(size: 22, color: p.paper.withValues(alpha: 0.8)),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  EditorialReveal(
-                    active: widget.active,
-                    delayMs: 220,
-                    child: SizedBox(
-                      height: 214,
-                      width: double.infinity,
-                      child: AnimatedBuilder(
-                        animation: _draw,
-                        builder: (_, _) => CustomPaint(
-                          painter: _ElevationPainter(
-                            points: hasMetricArc ? metricPts : arc,
-                            useMetric: hasMetricArc,
-                            progress: Curves.easeOutCubic.transform(_draw.value),
-                            lineColor: p.tealBright,
-                            fillColor: p.tealBright.withValues(alpha: 0.22),
-                            textColor: p.paper,
-                            mutedColor: p.paper.withValues(alpha: 0.56),
-                            fontFamily: t.displayFamily,
+              padding: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(22, 94, 22, 70),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(r.isYearly ? 'FIVE YEARS' : 'SIX MONTHS', style: t.monoLabel(size: 12, color: accent)),
+                      EditorialReveal(
+                        active: widget.active,
+                        delayMs: 45,
+                        offsetY: 12,
+                        child: Text(r.periodLabel, style: t.editorial(size: 40, color: Colors.white)),
+                      ),
+                      if (r.through.isNotEmpty) Text('Through ${r.through}', style: t.display(size: 14, color: p.paper)),
+                      for (final m in [widget.metric]) ...[
+                        const SizedBox(height: 32),
+                        EditorialReveal(
+                          active: widget.active,
+                          delayMs: 120,
+                          offsetY: 14,
+                          child: Text('${m.label} · ${m.unit}', style: t.display(size: 28, color: Colors.white, letterSpacing: -1)),
+                        ),
+                        const SizedBox(height: 12),
+                        if (m.values.length > 1 && m.points.length > 1)
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.07),
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+                            ),
+                            child: CustomPaint(
+                              size: const Size(double.infinity, 100),
+                              painter: _TrendPainter(m, accent, const Color(0xFFB7FA57), _draw),
+                            ),
                           ),
+                        if (!_details) ...[
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            width: double.infinity,
+                            child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              spacing: 12,
+                              children: [
+                                for (final i in {m.history.indexWhere((v) => v != '—'), m.history.lastIndexWhere((v) => v != '—')})
+                                  if (i >= 0) Text('${period(i)} · ${m.history[i]}', style: t.display(size: 14, color: p.paper)),
+                              ],
+                            ),
+                          ),
+                        ] else
+                          LayoutBuilder(
+                            builder: (context, box) {
+                              final columns = box.maxWidth / count < 76 ? 3 : count;
+                              return Wrap(
+                                runSpacing: 12,
+                                children: [
+                                  for (var i = 0; i < m.history.length; i++)
+                                    SizedBox(
+                                      width: box.maxWidth / columns,
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(period(i), style: t.monoLabel(size: 11, color: p.paper.withValues(alpha: 0.78))),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            m.history[i],
+                                            style: t.display(size: 15, color: m.history[i] == '—' ? p.inkMuted : accent, tabular: true),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                        if (m.values.length == 1) Text(m.dates.split(" → ").last, style: t.display(size: 13, color: p.paper)),
+                        const SizedBox(height: 12),
+                        Divider(color: p.paper.withValues(alpha: 0.2)),
+                      ],
+                      if (widget.metric.history.length > 1)
+                        TextButton.icon(
+                          style: TextButton.styleFrom(foregroundColor: accent),
+                          onPressed: () => setState(() => _details = !_details),
+                          icon: Icon(_details ? Icons.expand_less : Icons.expand_more),
+                          label: Text(_details ? 'Show less' : 'Show readings'),
                         ),
-                      ),
-                    ),
+                      if (_details && widget.metric.history.contains('—'))
+                        Text('—  No reading recorded', style: t.display(size: 13, color: p.paper)),
+                    ],
                   ),
-                  if (r.labsTotalWithRangeCount > 0) ...[
-                    const SizedBox(height: 24),
-                    EditorialReveal(
-                      active: widget.active,
-                      delayMs: 320,
-                      child: Container(
-                        padding: const EdgeInsets.only(top: 14),
-                        decoration: BoxDecoration(
-                          border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.18))),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.only(right: 14),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'IN-RANGE BALANCE ($lastYear)',
-                                      style: t.monoLabel(size: 10, color: p.tealBright, letterSpacing: 1.2),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${r.labsInRangeCount} of ${r.labsTotalWithRangeCount} values inside range',
-                                      style: t.editorial(size: 19, color: p.paper.withValues(alpha: 0.86)),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '${(r.inRangeFraction * 100).round()}%',
-                              style: t.display(size: 36, color: p.tealBright, tabular: true, letterSpacing: -1.4),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
           ),
@@ -190,127 +173,85 @@ class _Ch06MultiYearState extends State<Ch06MultiYear> with SingleTickerProvider
       ),
     );
   }
-
-  String _fmt(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
 }
 
-class _ElevationPainter extends CustomPainter {
-  _ElevationPainter({
-    required this.points,
-    required this.useMetric,
-    required this.progress,
-    required this.lineColor,
-    required this.fillColor,
-    required this.textColor,
-    required this.mutedColor,
-    required this.fontFamily,
-  });
-
-  final List<ReviewYearPoint> points;
-  final bool useMetric;
-  final double progress;
-  final Color lineColor;
-  final Color fillColor;
-  final Color textColor;
-  final Color mutedColor;
-  final String fontFamily;
-
+/// Missing calendar buckets break the line. Both BP series share a scale.
+class _TrendPainter extends CustomPainter {
+  _TrendPainter(this.metric, this.primary, this.secondary, this.reveal) : super(repaint: reveal);
+  final Animation<double> reveal;
+  final ReviewMetricSpotlight metric;
+  final Color primary, secondary;
   @override
   void paint(Canvas canvas, Size size) {
-    if (points.length < 2) return;
-    final vals = [for (final p in points) useMetric ? p.keyMetricValue! : p.checkIns.toDouble()];
-    final lo = vals.reduce(min);
-    final hi = vals.reduce(max);
-    final span = (hi - lo) == 0 ? 1.0 : hi - lo;
+    final readings = [...metric.points, ...metric.secondary].whereType<double>().toList()..sort();
+    if (readings.isEmpty) return;
+    final low = readings.first;
+    final range = readings.last - low;
+    void draw(List<double?> data, Color color) {
+      final paint = Paint()
+        ..color = color
+        ..strokeWidth = 3;
+      final dots = <Offset>[];
+      final ridge = Path();
+      final fill = Path();
+      Offset? last;
+      void closeFill() {
+        if (last != null) {
+          fill.lineTo(last.dx, size.height);
+          fill.close();
+        }
+      }
 
-    const topPad = 32.0;
-    const botPad = 32.0;
-    const sidePad = 14.0;
-    final usableW = size.width - sidePad * 2;
-    final usableH = size.height - topPad - botPad;
-
-    final coords = <Offset>[
-      for (var i = 0; i < points.length; i++)
-        Offset(
-          sidePad + usableW * i / (points.length - 1),
-          topPad + usableH * (1 - (vals[i] - lo) / span),
-        ),
-    ];
-
-    // Baseline guide
-    canvas.drawLine(
-      Offset(sidePad, size.height - botPad + 4),
-      Offset(size.width - sidePad, size.height - botPad + 4),
-      Paint()..color = mutedColor.withValues(alpha: 0.3)..strokeWidth = 1,
-    );
-
-    final curve = Path()..moveTo(coords.first.dx, coords.first.dy);
-    for (var i = 1; i < coords.length; i++) {
-      final midX = (coords[i - 1].dx + coords[i].dx) / 2;
-      curve.cubicTo(midX, coords[i - 1].dy, midX, coords[i].dy, coords[i].dx, coords[i].dy);
-    }
-
-    for (final metric in curve.computeMetrics()) {
-      final sub = metric.extractPath(0, metric.length * progress);
-      final fill = Path.from(sub);
-      final endPt = metric.getTangentForOffset(metric.length * progress)?.position ?? coords.last;
-      fill
-        ..lineTo(endPt.dx, size.height - botPad + 4)
-        ..lineTo(coords.first.dx, size.height - botPad + 4)
-        ..close();
+      for (var i = 0; i < data.length; i++) {
+        final value = data[i];
+        if (value == null) {
+          closeFill();
+          last = null;
+          continue;
+        }
+        final point = Offset(
+          5 + (size.width - 10) * i / (data.length - 1),
+          5 + (size.height - 10) * (range == 0 ? 0.5 : 1 - (value - low) / range),
+        );
+        if (last case final previous?) {
+          final middle = (previous.dx + point.dx) / 2;
+          ridge.cubicTo(middle, previous.dy, middle, point.dy, point.dx, point.dy);
+          fill.cubicTo(middle, previous.dy, middle, point.dy, point.dx, point.dy);
+        } else {
+          ridge.moveTo(point.dx, point.dy);
+          fill
+            ..moveTo(point.dx, size.height)
+            ..lineTo(point.dx, point.dy);
+        }
+        dots.add(point);
+        last = point;
+      }
+      closeFill();
       canvas.drawPath(
         fill,
         Paint()
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [fillColor, fillColor.withValues(alpha: 0)],
+            colors: [color.withValues(alpha: 0.26), color.withValues(alpha: 0)],
           ).createShader(Offset.zero & size),
       );
-      canvas.drawPath(
-        sub,
-        Paint()
-          ..color = lineColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.0
-          ..strokeCap = StrokeCap.round,
-      );
-    }
-
-    // Milestone dots & year/value labels
-    for (var i = 0; i < coords.length; i++) {
-      final frac = i / max(1, coords.length - 1);
-      if (frac > progress + 0.04) continue;
-      final pt = coords[i];
-      final isEdge = i == 0 || i == coords.length - 1;
-      canvas.drawCircle(pt, isEdge ? 8 : 5, Paint()..color = lineColor.withValues(alpha: 0.25));
-      canvas.drawCircle(pt, isEdge ? 4.5 : 3.2, Paint()..color = Colors.white);
-
-      final yLabel = TextPainter(
-        text: TextSpan(
-          text: '${points[i].year}',
-          style: TextStyle(fontFamily: fontFamily, fontSize: 10, color: isEdge ? textColor : mutedColor, fontWeight: isEdge ? FontWeight.w700 : FontWeight.w500),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      yLabel.paint(canvas, Offset(pt.dx - yLabel.width / 2, size.height - botPad + 10));
-
-      if (isEdge) {
-        final vText = useMetric
-            ? (vals[i] == vals[i].roundToDouble() ? vals[i].toInt().toString() : vals[i].toStringAsFixed(1))
-            : '${vals[i].round()}';
-        final vLabel = TextPainter(
-          text: TextSpan(
-            text: vText,
-            style: TextStyle(fontFamily: fontFamily, fontSize: 13, color: lineColor, fontWeight: FontWeight.w700),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        vLabel.paint(canvas, Offset((pt.dx - vLabel.width / 2).clamp(0, size.width - vLabel.width), pt.dy - 24));
+      canvas.drawPath(ridge, paint..style = PaintingStyle.stroke);
+      paint.style = PaintingStyle.fill;
+      for (final point in dots) {
+        canvas.drawCircle(point, 3.5, paint);
       }
     }
+
+    canvas.save();
+    final progress = Curves.easeInOutCubic.transform(reveal.value);
+    canvas.clipRect(Rect.fromLTWH(0, 0, size.width * progress, size.height));
+    draw(metric.points, primary);
+    draw(metric.secondary, secondary);
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_ElevationPainter old) => old.progress != progress;
+  bool shouldRepaint(_TrendPainter old) =>
+      reveal != old.reveal || metric != old.metric || primary != old.primary || secondary != old.secondary;
 }

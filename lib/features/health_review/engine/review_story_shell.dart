@@ -11,31 +11,19 @@ import 'poster_exporter.dart';
 import 'review_transitions.dart';
 
 /// Opens the modular Health Review story for any [ReviewEdition].
-Future<void> openHealthReviewStory(
-  BuildContext context,
-  HealthReview review, {
-  bool autoSave = true,
-  ReviewEdition? edition,
-}) {
+Future<void> openHealthReviewStory(BuildContext context, HealthReview review, {bool autoSave = true, ReviewEdition? edition}) {
   final active = edition ?? resolveReviewEdition(editionId: review.editionId, year: review.year);
   return Navigator.of(context).push(
     PageRouteBuilder<void>(
       opaque: true,
       transitionDuration: motion(context, const Duration(milliseconds: 360)),
       reverseTransitionDuration: motion(context, const Duration(milliseconds: 240)),
-      pageBuilder: (_, _, _) => HealthReviewStoryScreen(
-        review: review,
-        edition: active,
-        autoSave: autoSave,
-      ),
+      pageBuilder: (_, _, _) => HealthReviewStoryScreen(review: review, edition: active, autoSave: autoSave),
       transitionsBuilder: (_, anim, _, child) {
         final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
         return FadeTransition(
           opacity: curved,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
-            child: child,
-          ),
+          child: ScaleTransition(scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved), child: child),
         );
       },
     ),
@@ -45,7 +33,7 @@ Future<void> openHealthReviewStory(
 /// Edition-agnostic story engine:
 /// - Mobile (`< 900px`): full-bleed alternating-world cinema story
 /// - Web / Desktop (`>= 900px`): asymmetric editorial split stage with clickable chapter rail
-class HealthReviewStoryScreen extends StatefulWidget {
+class HealthReviewStoryScreen extends StatelessWidget {
   const HealthReviewStoryScreen({
     super.key,
     required this.review,
@@ -62,24 +50,53 @@ class HealthReviewStoryScreen extends StatefulWidget {
   final bool autoPlay;
 
   @override
-  State<HealthReviewStoryScreen> createState() => _HealthReviewStoryScreenState();
+  Widget build(BuildContext context) {
+    final store = watchStore(context);
+    final safe = review.accessible(store);
+    if (safe == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: const Center(child: Text('Review unavailable')),
+      );
+    }
+    return _Story(
+      key: ValueKey((safe.id, store.visibleMembers.map((m) => m.id).join('|'))),
+      review: safe,
+      edition: edition,
+      autoSave: autoSave,
+      initialSlide: initialSlide,
+      autoPlay: autoPlay,
+    );
+  }
 }
 
-class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
-    with TickerProviderStateMixin {
-  late final ReviewEdition _edition =
-      widget.edition ?? resolveReviewEdition(editionId: widget.review.editionId, year: widget.review.year);
+class _Story extends StatefulWidget {
+  const _Story({
+    super.key,
+    required this.review,
+    required this.edition,
+    required this.autoSave,
+    required this.initialSlide,
+    required this.autoPlay,
+  });
+  final HealthReview review;
+  final ReviewEdition? edition;
+  final bool autoSave;
+  final int initialSlide;
+  final bool autoPlay;
+  @override
+  State<_Story> createState() => _HealthReviewStoryScreenState();
+}
+
+class _HealthReviewStoryScreenState extends State<_Story> with TickerProviderStateMixin {
+  late final ReviewEdition _edition = widget.edition ?? resolveReviewEdition(editionId: widget.review.editionId, year: widget.review.year);
   late final List<ReviewChapterSpec> _chapters = _edition.chaptersFor(widget.review);
 
   late final AnimationController _storyTimer = AnimationController(
     vsync: this,
-    duration: _edition.autoAdvance,
+    duration: _chapters[_index].autoAdvance ?? _edition.autoAdvance,
   );
-  late final AnimationController _transition = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 460),
-    value: 1,
-  );
+  late final AnimationController _transition = AnimationController(vsync: this, duration: const Duration(milliseconds: 460), value: 1);
   late final FocusNode _focus = FocusNode();
 
   late int _index = widget.initialSlide.clamp(0, _chapters.length - 1);
@@ -126,7 +143,7 @@ class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
       }
       if (widget.autoSave && !_saved) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
+          if (!mounted || !identical(widget.review.accessible(store), widget.review)) return;
           store.saveReview(_snapshotWithMeta());
           setState(() => _saved = true);
         });
@@ -149,11 +166,7 @@ class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
     super.dispose();
   }
 
-  HealthReview _snapshotWithMeta() => widget.review.copyWith(
-        editionId: _edition.id,
-        userNote: _userNote,
-        posterThemeId: _posterThemeId,
-      );
+  HealthReview _snapshotWithMeta() => widget.review.copyWith(editionId: _edition.id, userNote: _userNote, posterThemeId: _posterThemeId);
 
   void _goTo(int target) {
     final next = target.clamp(0, _chapters.length - 1);
@@ -165,6 +178,7 @@ class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
     setState(() {
       _prevIndex = _index;
       _index = next;
+      _storyTimer.duration = _chapters[next].autoAdvance ?? _edition.autoAdvance;
     });
     if (reduceMotion(context)) {
       _transition.value = 1;
@@ -228,7 +242,7 @@ class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
   }
 
   Future<void> _exportPng(GlobalKey boundaryKey) async {
-    if (_exporting) return;
+    if (_exporting || !identical(widget.review.accessible(readStore(context)), widget.review)) return;
     setState(() => _exporting = true);
     try {
       final slug = widget.review.memberName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
@@ -237,6 +251,7 @@ class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
           : '${widget.review.year}-${(widget.review.month ?? 1).toString().padLeft(2, '0')}';
       final savedPath = await exportPosterPng(
         boundaryKey: boundaryKey,
+        canExport: () => mounted && identical(widget.review.accessible(readStore(context)), widget.review),
         fileName: 'family-health-$slug-$period-review.png',
       );
       if (!mounted) return;
@@ -253,7 +268,9 @@ class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
   }
 
   Future<void> _copySummary() async {
-    await Clipboard.setData(ClipboardData(text: _snapshotWithMeta().shareSummaryText()));
+    final safe = _snapshotWithMeta().accessible(readStore(context));
+    if (safe == null) return;
+    await Clipboard.setData(ClipboardData(text: safe.shareSummaryText()));
     if (!mounted) return;
     toast(context, 'Review summary copied', ok: true);
   }
@@ -343,16 +360,18 @@ class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
                           if (isSplitWeb) ...[
                             // True Widescreen Editorial Chapter Rail
                             ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 320),
-                              child: _WebChapterRail(
-                                review: widget.review,
-                                edition: _edition,
-                                chapters: _chapters,
-                                activeIndex: _index,
-                                ink: railInk,
-                                muted: railMuted,
-                                isLightWorld: chapter.isLightWorld,
-                                onSelect: _goTo,
+                              constraints: BoxConstraints(maxWidth: 320, maxHeight: constraints.maxHeight - 48),
+                              child: SingleChildScrollView(
+                                child: _WebChapterRail(
+                                  review: widget.review,
+                                  edition: _edition,
+                                  chapters: _chapters,
+                                  activeIndex: _index,
+                                  ink: railInk,
+                                  muted: railMuted,
+                                  isLightWorld: chapter.isLightWorld,
+                                  onSelect: _goTo,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 48),
@@ -376,10 +395,7 @@ class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
                             child: Container(
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(32),
-                                border: Border.all(
-                                  color: railInk.withValues(alpha: chapter.isLightWorld ? 0.14 : 0.18),
-                                  width: 1.2,
-                                ),
+                                border: Border.all(color: railInk.withValues(alpha: chapter.isLightWorld ? 0.14 : 0.18), width: 1.2),
                                 boxShadow: [
                                   BoxShadow(
                                     color: Colors.black.withValues(alpha: chapter.isLightWorld ? 0.16 : 0.45),
@@ -389,10 +405,7 @@ class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
                                   ),
                                 ],
                               ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(31),
-                                child: stage,
-                              ),
+                              child: ClipRRect(borderRadius: BorderRadius.circular(31), child: stage),
                             ),
                           ),
                           const SizedBox(width: 18),
@@ -417,18 +430,14 @@ class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
     );
   }
 
-  Widget _buildStage(
-    ReviewChapterSpec chapter,
-    ReviewChapterSpec prevChapter,
-    ReviewChapterCallbacks callbacks, {
-    required bool framed,
-  }) {
+  Widget _buildStage(ReviewChapterSpec chapter, ReviewChapterSpec prevChapter, ReviewChapterCallbacks callbacks, {required bool framed}) {
     final fg = chapter.foregroundColor;
     final muted = chapter.mutedColor;
     final isLight = chapter.isLightWorld;
     final isLast = _index == _chapters.length - 1;
     // Quiz slide (id == 'peak_quiz') should keep its center interactive instead of side tap stealing clicks.
-    final interactiveCenter = chapter.id == 'peak_quiz' || chapter.id == 'seasons' || isLast;
+    final interactiveCenter =
+        const ['peak_quiz', 'seasons', 'living_pulse', 'multi_year', 'family_arc'].any(chapter.id.startsWith) || isLast;
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -448,11 +457,17 @@ class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Outgoing chapter stays under the entering chapter's chromatic wipe/iris!
+          // Keep the outgoing page only while the transition needs it.
           if (_prevIndex != _index)
-            KeyedSubtree(
-              key: ValueKey('prev-${prevChapter.id}'),
-              child: prevChapter.builder(context, widget.review, false, _edition, callbacks),
+            AnimatedBuilder(
+              animation: _transition,
+              child: TickerMode(
+                enabled: false,
+                child: IgnorePointer(
+                  child: ExcludeSemantics(child: prevChapter.builder(context, widget.review, false, _edition, callbacks)),
+                ),
+              ),
+              builder: (_, child) => _transition.isCompleted ? const SizedBox.shrink() : child!,
             ),
           AnimatedBuilder(
             animation: _transition,
@@ -474,10 +489,7 @@ class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
               bottom: 84,
               left: 0,
               width: 64,
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: _index > 0 ? () => _goTo(_index - 1) : null,
-              ),
+              child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: _index > 0 ? () => _goTo(_index - 1) : null),
             ),
             Positioned(
               top: 90,
@@ -508,7 +520,7 @@ class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
                       builder: (_, _) => Row(
                         children: [
                           for (var i = 0; i < _chapters.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 4),
+                            if (i > 0) SizedBox(width: _chapters.length > 20 ? 1 : 4),
                             Expanded(
                               child: GestureDetector(
                                 onTap: () => _goTo(i),
@@ -516,22 +528,16 @@ class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
                                   padding: const EdgeInsets.symmetric(vertical: 4),
                                   child: Container(
                                     height: 2.5,
-                                    decoration: BoxDecoration(
-                                      color: fg.withValues(alpha: 0.22),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
+                                    decoration: BoxDecoration(color: fg.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(999)),
                                     alignment: Alignment.centerLeft,
                                     child: FractionallySizedBox(
                                       widthFactor: i < _index
                                           ? 1.0
                                           : i == _index
-                                              ? (_playing ? _storyTimer.value.clamp(0.06, 1.0) : 1.0)
-                                              : 0.0,
+                                          ? (_playing ? _storyTimer.value.clamp(0.06, 1.0) : 1.0)
+                                          : 0.0,
                                       child: Container(
-                                        decoration: BoxDecoration(
-                                          color: fg,
-                                          borderRadius: BorderRadius.circular(999),
-                                        ),
+                                        decoration: BoxDecoration(color: fg, borderRadius: BorderRadius.circular(999)),
                                       ),
                                     ),
                                   ),
@@ -549,10 +555,7 @@ class _HealthReviewStoryScreenState extends State<HealthReviewStoryScreen>
                           width: 28,
                           height: 28,
                           alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: widget.review.color,
-                          ),
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: widget.review.color),
                           child: Text(
                             widget.review.memberInitial,
                             style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
@@ -746,20 +749,11 @@ class _WebChapterRail extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          edition.name.toUpperCase(),
-          style: edition.typography.monoLabel(size: 11, color: muted, letterSpacing: 2.0),
-        ),
+        Text(edition.name.toUpperCase(), style: edition.typography.monoLabel(size: 11, color: muted, letterSpacing: 2.0)),
         const SizedBox(height: 10),
-        Text(
-          review.title,
-          style: edition.typography.display(size: 32, color: ink, height: 1.05, letterSpacing: -1.0),
-        ),
+        Text(review.title, style: edition.typography.display(size: 32, color: ink, height: 1.05, letterSpacing: -1.0)),
         const SizedBox(height: 6),
-        Text(
-          '${review.memberName} · ${review.personaTitle}',
-          style: edition.typography.editorial(size: 20, color: muted),
-        ),
+        Text('${review.memberName} · ${review.personaTitle}', style: edition.typography.editorial(size: 20, color: muted)),
         const SizedBox(height: 28),
         for (var i = 0; i < chapters.length; i++)
           InkWell(
@@ -781,10 +775,7 @@ class _WebChapterRail extends StatelessWidget {
                   const SizedBox(width: 12),
                   Text(
                     (i + 1).toString().padLeft(2, '0'),
-                    style: edition.typography.monoLabel(
-                      size: 11,
-                      color: i == activeIndex ? ink : muted.withValues(alpha: 0.7),
-                    ),
+                    style: edition.typography.monoLabel(size: 11, color: i == activeIndex ? ink : muted.withValues(alpha: 0.7)),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -804,7 +795,7 @@ class _WebChapterRail extends StatelessWidget {
           ),
         const SizedBox(height: 24),
         Text(
-          'Keys: Left / Right · Space · 1–${chapters.length}',
+          'Keys: Left / Right · Space · 1–${chapters.length.clamp(1, 9)}',
           style: edition.typography.monoLabel(size: 10, color: muted.withValues(alpha: 0.65), letterSpacing: 0.6),
         ),
       ],

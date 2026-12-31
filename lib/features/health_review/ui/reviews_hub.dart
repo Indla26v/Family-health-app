@@ -25,15 +25,16 @@ class ReviewsHubScreen extends StatefulWidget {
 
 class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
   late ReviewKind _kind = widget.initialKind;
-  late String? _memberId = widget.initialMemberId;
+  String? _chosen;
+  String? _memberId;
+  bool _familyArchive = false;
   int? _year;
   int? _month;
-  String _filter = 'all';
+  late String _filter = widget.initialKind.name;
 
   static const _shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  String _periodChipLabel((int, int?) p) =>
-      p.$2 == null ? '${p.$1}' : '${_shortMonths[(p.$2! - 1).clamp(0, 11)]} ${p.$1}';
+  String _periodChipLabel((int, int?) p) => p.$2 == null ? '${p.$1}' : '${_shortMonths[(p.$2! - 1).clamp(0, 11)]} ${p.$1}';
 
   void _ensurePeriod(List<(int, int?)> periods) {
     if (periods.isEmpty) return;
@@ -45,6 +46,7 @@ class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
   }
 
   void _launchReview(AppStore s) {
+    if (!s.visibleMembers.any((m) => m.id == _memberId)) return;
     final periods = availableReviewPeriods(s, _kind, memberId: _memberId);
     _ensurePeriod(periods);
     final now = DateTime.now();
@@ -60,6 +62,7 @@ class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
   }
 
   void _refreshSaved(AppStore s, HealthReview old) {
+    if (old.accessible(s) == null) return;
     final updated = buildHealthReview(
       s,
       kind: old.kind,
@@ -73,7 +76,9 @@ class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
   }
 
   Future<void> _copySaved(HealthReview r) async {
-    await Clipboard.setData(ClipboardData(text: r.shareSummaryText()));
+    final safe = r.accessible(readStore(context));
+    if (safe == null) return;
+    await Clipboard.setData(ClipboardData(text: safe.shareSummaryText()));
     if (!mounted) return;
     toast(context, 'Review summary copied', ok: true);
   }
@@ -99,7 +104,7 @@ class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
     final p = edition.palette;
     final t = edition.typography;
     final visible = s.visibleMembers;
-    if (_memberId != null && !visible.any((m) => m.id == _memberId)) _memberId = null;
+    _memberId = reviewProfile(s, _chosen ?? widget.initialMemberId);
 
     final periods = availableReviewPeriods(s, _kind, memberId: _memberId);
     _ensurePeriod(periods);
@@ -109,7 +114,13 @@ class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
       'monthly' => ReviewKind.monthly,
       _ => null,
     };
-    final saved = s.savedReviewsFor(kind: filterKind);
+    final saved = !_familyArchive && _memberId == null
+        ? <HealthReview>[]
+        : s
+              .savedReviewsFor(kind: filterKind, memberId: _familyArchive ? null : _memberId, filterByMember: true)
+              .map((review) => review.accessible(s))
+              .whereType<HealthReview>()
+              .toList();
 
     final children = <Widget>[
       // ---- Editorial creator hero
@@ -136,12 +147,7 @@ class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
                   _kind == ReviewKind.yearly
                       ? '${_year ?? DateTime.now().year}'
                       : _shortMonths[((_month ?? DateTime.now().month) - 1).clamp(0, 11)].toUpperCase(),
-                  style: t.display(
-                    size: 132,
-                    color: Colors.white.withValues(alpha: 0.08),
-                    letterSpacing: -6,
-                    height: 0.9,
-                  ),
+                  style: t.display(size: 132, color: Colors.white.withValues(alpha: 0.08), letterSpacing: -6, height: 0.9),
                 ),
               ),
             ),
@@ -155,10 +161,7 @@ class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
                     children: [
                       Container(width: 20, height: 2, color: p.tealBright),
                       const SizedBox(width: 8),
-                      Text(
-                        edition.name.toUpperCase(),
-                        style: t.monoLabel(size: 10, color: p.tealBright, letterSpacing: 1.6),
-                      ),
+                      Text(edition.name.toUpperCase(), style: t.monoLabel(size: 10, color: p.tealBright, letterSpacing: 1.6)),
                       const Spacer(),
                       Text(
                         'Saved in Settings',
@@ -172,10 +175,7 @@ class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
                     style: t.display(size: 32, color: Colors.white, letterSpacing: -1.1, height: 1.05),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    edition.tagline,
-                    style: t.editorial(size: 20, color: Colors.white.withValues(alpha: 0.82), height: 1.18),
-                  ),
+                  Text(edition.tagline, style: t.editorial(size: 20, color: Colors.white.withValues(alpha: 0.82), height: 1.18)),
                   const SizedBox(height: 18),
                   SegmentedPill<String>(
                     options: const [('yearly', 'Yearly'), ('monthly', 'Monthly')],
@@ -184,6 +184,7 @@ class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
                     fontSize: 13,
                     onChanged: (v) => setState(() {
                       _kind = ReviewKind.values.byName(v);
+                      _filter = v;
                       _year = null;
                       _month = null;
                     }),
@@ -195,10 +196,17 @@ class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
                       child: ListView(
                         scrollDirection: Axis.horizontal,
                         children: [
-                          _EditionChip(label: 'Family', selected: _memberId == null, accent: p.tealBright, onTap: () => setState(() => _memberId = null)),
                           for (final m in visible) ...[
                             const SizedBox(width: 8),
-                            _EditionChip(label: m.name, selected: _memberId == m.id, accent: m.color, onTap: () => setState(() => _memberId = m.id)),
+                            _EditionChip(
+                              label: m.name,
+                              selected: _memberId == m.id,
+                              accent: m.color,
+                              onTap: () => setState(() {
+                                _chosen = m.id;
+                                _familyArchive = false;
+                              }),
+                            ),
                           ],
                         ],
                       ),
@@ -210,7 +218,7 @@ class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
                     child: ListView(
                       scrollDirection: Axis.horizontal,
                       children: [
-                        for (var i = 0; i < periods.length && i < 12; i++) ...[
+                        for (var i = 0; i < periods.length; i++) ...[
                           if (i > 0) const SizedBox(width: 8),
                           _EditionChip(
                             label: _periodChipLabel(periods[i]),
@@ -229,7 +237,7 @@ class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      onPressed: () => _launchReview(s),
+                      onPressed: _memberId == null ? null : () => _launchReview(s),
                       style: FilledButton.styleFrom(
                         backgroundColor: p.tealBright,
                         foregroundColor: p.ink,
@@ -238,7 +246,9 @@ class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
                       ),
                       icon: const Icon(Icons.play_arrow_rounded, size: 22),
                       label: Text(
-                        _kind == ReviewKind.yearly
+                        _memberId == null
+                            ? 'Choose a profile'
+                            : _kind == ReviewKind.yearly
                             ? 'Open ${_year ?? DateTime.now().year} edition'
                             : 'Open ${_shortMonths[((_month ?? DateTime.now().month) - 1).clamp(0, 11)]} ${_year ?? DateTime.now().year} edition',
                         style: t.display(size: 15, color: p.ink, letterSpacing: -0.2),
@@ -255,10 +265,20 @@ class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
       // ---- Archive shelf
       Row(
         children: [
-          Expanded(child: Text(tr('Saved reviews'), style: t.display(size: 20, color: c.text, letterSpacing: -0.4))),
+          Expanded(
+            child: Text(tr('Saved reviews'), style: t.display(size: 20, color: c.text, letterSpacing: -0.4)),
+          ),
           Text('${saved.length}', style: t.monoLabel(size: 13, color: c.textSecondary, letterSpacing: 0.4)),
         ],
       ),
+      if (s.savedReviewsFor(memberId: null, filterByMember: true).isNotEmpty)
+        SegmentedPill<String>(
+          options: const [('personal', 'Personal'), ('family', 'Family archive')],
+          value: _familyArchive ? 'family' : 'personal',
+          height: 38,
+          fontSize: 13,
+          onChanged: (v) => setState(() => _familyArchive = v == 'family'),
+        ),
       SegmentedPill<String>(
         options: const [('all', 'All'), ('yearly', 'Yearly'), ('monthly', 'Monthly')],
         value: _filter,
@@ -324,10 +344,7 @@ class _ReviewsHubScreenState extends State<ReviewsHubScreen> {
             );
           },
         ),
-      Text(
-        'Insights describe recorded trends only. Not medical advice.',
-        style: TextStyle(fontSize: 13, color: c.textSecondary),
-      ),
+      Text('Insights describe recorded trends only. Not medical advice.', style: TextStyle(fontSize: 13, color: c.textSecondary)),
     ];
 
     return Scaffold(
@@ -374,9 +391,7 @@ class _EditionChip extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? Colors.white : Colors.white.withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: selected ? Colors.white : Colors.white.withValues(alpha: 0.20),
-          ),
+          border: Border.all(color: selected ? Colors.white : Colors.white.withValues(alpha: 0.20)),
         ),
         child: Text(
           label,
@@ -393,13 +408,7 @@ class _EditionChip extends StatelessWidget {
 }
 
 class _ArchiveCard extends StatelessWidget {
-  const _ArchiveCard({
-    required this.review,
-    required this.onReplay,
-    required this.onRefresh,
-    required this.onCopy,
-    required this.onDelete,
-  });
+  const _ArchiveCard({required this.review, required this.onReplay, required this.onRefresh, required this.onCopy, required this.onDelete});
 
   final HealthReview review;
   final VoidCallback onReplay;
@@ -423,125 +432,123 @@ class _ArchiveCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-          Container(
-            height: 86,
-            width: double.infinity,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(color: coverBg),
-            child: Stack(
-              children: [
-                Positioned(
-                  right: -10,
-                  top: -12,
-                  child: Text(
-                    review.isYearly ? '${review.year}' : review.periodShort.split(' ').first.toUpperCase(),
-                    style: t.display(size: 72, color: Colors.white.withValues(alpha: 0.11), letterSpacing: -3),
+            Container(
+              height: 86,
+              width: double.infinity,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(color: coverBg),
+              child: Stack(
+                children: [
+                  Positioned(
+                    right: -10,
+                    top: -12,
+                    child: Text(
+                      review.isYearly ? '${review.year}' : review.periodShort.split(' ').first.toUpperCase(),
+                      style: t.display(size: 72, color: Colors.white.withValues(alpha: 0.11), letterSpacing: -3),
+                    ),
                   ),
-                ),
-                const Positioned.fill(child: GrainTextureOverlay(opacity: 0.045)),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              review.periodBadge,
-                              style: t.monoLabel(size: 10, color: ed.palette.tealBright, letterSpacing: 1.2),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              review.personaTitle,
-                              style: t.display(size: 20, color: Colors.white, letterSpacing: -0.5),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                  const Positioned.fill(child: GrainTextureOverlay(opacity: 0.045)),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(review.periodBadge, style: t.monoLabel(size: 10, color: ed.palette.tealBright, letterSpacing: 1.2)),
+                              const SizedBox(height: 3),
+                              Text(
+                                review.personaTitle,
+                                style: t.display(size: 20, color: Colors.white, letterSpacing: -0.5),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        PopupMenuButton<String>(
+                          tooltip: 'Review options',
+                          icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
+                          onSelected: (value) {
+                            switch (value) {
+                              case 'replay':
+                                onReplay();
+                              case 'refresh':
+                                onRefresh();
+                              case 'copy':
+                                onCopy();
+                              case 'delete':
+                                onDelete();
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'replay', child: Text('Replay edition')),
+                            PopupMenuItem(value: 'refresh', child: Text('Refresh from latest data')),
+                            PopupMenuItem(value: 'copy', child: Text('Copy summary')),
+                            PopupMenuItem(value: 'delete', child: Text('Delete')),
                           ],
                         ),
-                      ),
-                      PopupMenuButton<String>(
-                        tooltip: 'Review options',
-                        icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
-                        onSelected: (value) {
-                          switch (value) {
-                            case 'replay':
-                              onReplay();
-                            case 'refresh':
-                              onRefresh();
-                            case 'copy':
-                              onCopy();
-                            case 'delete':
-                              onDelete();
-                          }
-                        },
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'replay', child: Text('Replay edition')),
-                          PopupMenuItem(value: 'refresh', child: Text('Refresh from latest data')),
-                          PopupMenuItem(value: 'copy', child: Text('Copy summary')),
-                          PopupMenuItem(value: 'delete', child: Text('Delete')),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 24,
-                      height: 24,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(shape: BoxShape.circle, color: review.color),
-                      child: Text(review.memberInitial, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(review.memberName, style: t.display(size: 14, color: c.text, letterSpacing: -0.2)),
-                    ),
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(shape: BoxShape.circle, color: tpl.swatch, border: Border.all(color: c.border)),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(ago(review.updatedAt), style: TextStyle(fontSize: 12, color: c.textSecondary)),
-                  ],
-                ),
-                if (review.userNote.trim().isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    '"${review.userNote.trim()}"',
-                    style: t.editorial(size: 16, color: c.textSecondary),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    StatusPill(label: '${review.totalCheckIns} check-ins', tone: 'info', icon: Icons.insights_rounded),
-                    StatusPill(label: '${review.activeDays} active days', tone: 'ok', icon: Icons.calendar_today_rounded),
-                    if (review.labsTotalWithRangeCount > 0)
-                      StatusPill(label: '${(review.inRangeFraction * 100).round()}% in range', tone: 'ok', icon: Icons.verified_rounded),
-                  ],
-                ),
-              ],
+              ),
             ),
-          ),
-        ],
-      ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 24,
+                        height: 24,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: review.color),
+                        child: Text(
+                          review.memberInitial,
+                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(review.memberName, style: t.display(size: 14, color: c.text, letterSpacing: -0.2)),
+                      ),
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: tpl.swatch,
+                          border: Border.all(color: c.border),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(ago(review.updatedAt), style: TextStyle(fontSize: 12, color: c.textSecondary)),
+                    ],
+                  ),
+                  if (review.userNote.trim().isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      '"${review.userNote.trim()}"',
+                      style: t.editorial(size: 16, color: c.textSecondary),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Text(
+                    '${review.activeDays} active ${review.activeDays == 1 ? "day" : "days"}',
+                    style: TextStyle(fontSize: 13, color: c.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -7,6 +7,7 @@ import '../../../../../ui/widgets/motion.dart';
 import '../../../data/health_review.dart';
 import '../../../edition_contract.dart';
 import '../../../engine/review_transitions.dart';
+import '../background_art.dart';
 
 /// Chapter 04 — Mist Paper world: Swiss-editorial "Four Seasons of Care" +
 /// interactive scrubbable rhythm bars showing exact reports + vitals per period.
@@ -101,6 +102,7 @@ class _Ch04SeasonsState extends State<Ch04Seasons> with SingleTickerProviderStat
       child: Stack(
         fit: StackFit.expand,
         children: [
+          ReviewBackgroundArt(motif: ReviewBackgroundMotif.ribbons, color: p.indigoDeep),
           const GrainTextureOverlay(isLight: true, opacity: 0.03),
           SafeArea(
             child: Padding(

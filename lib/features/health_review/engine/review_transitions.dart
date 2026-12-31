@@ -67,8 +67,8 @@ class ChapterTransitionWrapper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (reduceMotion(context) || progress >= 0.999) return child;
-    final t = Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
+    // Keep the wrapper mounted at completion so the page retains its animation state.
+    final t = reduceMotion(context) ? 1.0 : Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
     return switch (kind) {
       ReviewTransitionKind.irisExpand => ClipOval(
           clipper: _IrisClipper(t),

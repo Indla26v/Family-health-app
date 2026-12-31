@@ -6,17 +6,14 @@ import '../../../../../ui/widgets/motion.dart';
 import '../../../data/health_review.dart';
 import '../../../edition_contract.dart';
 import '../../../engine/review_transitions.dart';
+import '../background_art.dart';
 
 /// Chapter 07 — Warm Sunrise Sand paper world: non-competitive Family Constellation
 /// connecting everyone in the household around one shared year of care.
 class Ch07FamilyArc extends StatefulWidget {
-  const Ch07FamilyArc({
-    super.key,
-    required this.review,
-    required this.active,
-    required this.edition,
-  });
+  const Ch07FamilyArc({super.key, required this.review, required this.member, required this.active, required this.edition});
 
+  final ReviewMemberArc? member;
   final HealthReview review;
   final bool active;
   final ReviewEdition edition;
@@ -26,10 +23,8 @@ class Ch07FamilyArc extends StatefulWidget {
 }
 
 class _Ch07FamilyArcState extends State<Ch07FamilyArc> with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 9),
-  );
+  bool _details = false;
+  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(seconds: 9));
 
   @override
   void didChangeDependencies() {
@@ -52,6 +47,7 @@ class _Ch07FamilyArcState extends State<Ch07FamilyArc> with SingleTickerProvider
   Widget build(BuildContext context) {
     final p = widget.edition.palette;
     final t = widget.edition.typography;
+    final member = widget.member;
     final members = widget.review.familyContributions;
 
     return ColoredBox(
@@ -59,84 +55,65 @@ class _Ch07FamilyArcState extends State<Ch07FamilyArc> with SingleTickerProvider
       child: Stack(
         fit: StackFit.expand,
         children: [
+          ReviewBackgroundArt(motif: ReviewBackgroundMotif.orbits, color: p.tealDeep),
           const GrainTextureOverlay(isLight: true, opacity: 0.035),
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(26, 86, 26, 72),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  EditorialReveal(
-                    active: widget.active,
-                    delayMs: 30,
-                    child: Text(
-                      'ONE SHARED TIMELINE',
-                      style: t.monoLabel(size: 11, color: p.tealDeep, letterSpacing: 1.8),
+              padding: const EdgeInsets.fromLTRB(26, 90, 26, 72),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    EditorialReveal(
+                      active: widget.active,
+                      delayMs: 30,
+                      child: Text('FAMILY HIGHLIGHTS', style: t.monoLabel(size: 11, color: p.tealDeep, letterSpacing: 1.8)),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  EditorialReveal(
-                    active: widget.active,
-                    delayMs: 100,
-                    child: Text(
-                      '${members.length} people.\nOne household rhythm.',
-                      style: t.display(size: 36, color: p.ink, height: 1.04, letterSpacing: -1.4),
+                    const SizedBox(height: 10),
+                    EditorialReveal(
+                      active: widget.active,
+                      delayMs: 100,
+                      child: Text(
+                        member?.name ?? (_details ? widget.review.householdSummary : widget.review.householdSummary.split('\n').first),
+                        style: t.display(size: member == null ? 28 : 48, color: p.ink, height: 1.05, letterSpacing: -1.4),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 18),
-                  EditorialReveal(
-                    active: widget.active,
-                    delayMs: 180,
-                    child: SizedBox(
-                      height: 224,
-                      width: double.infinity,
-                      child: AnimatedBuilder(
-                        animation: _pulse,
-                        builder: (_, _) => CustomPaint(
-                          painter: _ConstellationPainter(
-                            members: members,
-                            t: _pulse.value,
-                            ink: p.ink,
-                            fontFamily: t.displayFamily,
+                    const SizedBox(height: 18),
+                    if (member == null)
+                      EditorialReveal(
+                        active: widget.active,
+                        delayMs: 180,
+                        child: SizedBox(
+                          height: 148,
+                          width: double.infinity,
+                          child: AnimatedBuilder(
+                            animation: _pulse,
+                            builder: (_, _) => CustomPaint(
+                              painter: _ConstellationPainter(members: members, t: _pulse.value, ink: p.ink, fontFamily: t.displayFamily),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  for (var i = 0; i < members.length && i < 4; i++)
-                    EditorialReveal(
-                      active: widget.active,
-                      delayMs: 260 + i * 60,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 9),
-                        decoration: BoxDecoration(
-                          border: Border(top: BorderSide(color: p.ink.withValues(alpha: 0.12))),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 10,
-                              height: 10,
-                              decoration: BoxDecoration(shape: BoxShape.circle, color: members[i].color),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                members[i].name,
-                                style: t.display(size: 15, color: p.ink, letterSpacing: -0.2),
-                              ),
-                            ),
-                            Text(
-                              '${members[i].reports} rep · ${members[i].activeDays}d',
-                              style: t.monoLabel(size: 11, color: const Color(0xFF475569), letterSpacing: 0.3),
-                            ),
-                          ],
+                    const SizedBox(height: 14),
+                    if (member != null)
+                      EditorialReveal(
+                        active: widget.active,
+                        delayMs: 200,
+                        offsetY: 14,
+                        child: Text(
+                          _details || member.shortChange.isEmpty ? member.summary : member.shortChange,
+                          style: t.display(size: 28, color: p.tealDeep, height: 1.2),
                         ),
                       ),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(foregroundColor: p.tealDeep),
+                      onPressed: () => setState(() => _details = !_details),
+                      icon: Icon(_details ? Icons.expand_less : Icons.expand_more),
+                      label: Text(_details ? 'Show less' : 'Show details'),
                     ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

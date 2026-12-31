@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../data/health_review.dart';
 import '../../../edition_contract.dart';
 import '../../../engine/review_transitions.dart';
+import '../background_art.dart';
 
 /// Chapter 02 — Crisp Alabaster Paper world: interactive "Guess your busiest month" quiz
 /// inspired by YouTube Music Recap, executed with Swiss flat-ink typography.
@@ -58,6 +59,7 @@ class _Ch02PeakQuizState extends State<Ch02PeakQuiz> {
       child: Stack(
         fit: StackFit.expand,
         children: [
+          ReviewBackgroundArt(motif: ReviewBackgroundMotif.weave, color: p.tealDeep),
           const GrainTextureOverlay(isLight: true, opacity: 0.032),
           SafeArea(
             child: Padding(

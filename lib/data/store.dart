@@ -275,6 +275,16 @@ class AppStore extends ChangeNotifier {
     appts.removeWhere((a) => a.memberId == id);
     checkups.removeWhere((c) => c.memberId == id);
     savedReviews.removeWhere((r) => r.memberId == id);
+    // Drop embedded highlights as well as the deleted person's own reviews.
+    for (var i = 0; i < savedReviews.length; i++) {
+      final review = savedReviews[i];
+      if (review.memberId == null) {
+        savedReviews[i] = buildHealthReview(this, kind: review.kind, year: review.year,
+            month: review.month, editionId: review.editionId);
+      } else if (review.familyContributions.any((a) => a.memberId == id)) {
+        savedReviews[i] = review.copyWith(household: review.familyContributions.where((a) => a.memberId != id).toList());
+      }
+    }
     if (selectedId == id) selectedId = null;
     changed();
   }
@@ -661,7 +671,9 @@ class AppStore extends ChangeNotifier {
   }
 
   List<HealthReview> savedReviewsFor({ReviewKind? kind, String? memberId, bool filterByMember = false}) {
+    final allowed = visibleMembers.map((m) => m.id).toSet();
     final list = savedReviews.where((r) {
+      if (allowed.isEmpty || r.memberId != null && !allowed.contains(r.memberId)) return false;
       if (kind != null && r.kind != kind) return false;
       if (filterByMember && r.memberId != memberId) return false;
       return true;

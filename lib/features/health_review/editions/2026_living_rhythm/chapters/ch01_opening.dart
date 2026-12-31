@@ -10,12 +10,7 @@ import '../../../engine/review_transitions.dart';
 /// Chapter 01 — Full-bleed Kinetic Brand Teal cover with edge-bleeding year numerals
 /// and Instrument Serif italic counterpoint. Zero card boxes. Zero JPG halos.
 class Ch01Opening extends StatefulWidget {
-  const Ch01Opening({
-    super.key,
-    required this.review,
-    required this.active,
-    required this.edition,
-  });
+  const Ch01Opening({super.key, required this.review, required this.active, required this.edition});
 
   final HealthReview review;
   final bool active;
@@ -26,10 +21,7 @@ class Ch01Opening extends StatefulWidget {
 }
 
 class _Ch01OpeningState extends State<Ch01Opening> with SingleTickerProviderStateMixin {
-  late final AnimationController _drift = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 12),
-  );
+  late final AnimationController _drift = AnimationController(vsync: this, duration: const Duration(seconds: 12));
 
   @override
   void didChangeDependencies() {
@@ -73,11 +65,7 @@ class _Ch01OpeningState extends State<Ch01Opening> with SingleTickerProviderStat
           AnimatedBuilder(
             animation: _drift,
             builder: (_, _) => CustomPaint(
-              painter: _EditorialArcPainter(
-                t: _drift.value,
-                color: p.tealBright,
-                accent: p.indigoBright,
-              ),
+              painter: _EditorialArcPainter(t: _drift.value, color: p.tealBright, accent: p.indigoBright),
             ),
           ),
           // Giant edge-cropped kinetic background typography
@@ -108,12 +96,7 @@ class _Ch01OpeningState extends State<Ch01Opening> with SingleTickerProviderStat
                     child: IgnorePointer(
                       child: Text(
                         bigBot,
-                        style: t.display(
-                          size: 224,
-                          color: p.tealBright.withValues(alpha: 0.14),
-                          height: 0.82,
-                          letterSpacing: -10,
-                        ),
+                        style: t.display(size: 224, color: p.tealBright.withValues(alpha: 0.14), height: 0.82, letterSpacing: -10),
                       ),
                     ),
                   ),
@@ -150,12 +133,7 @@ class _Ch01OpeningState extends State<Ch01Opening> with SingleTickerProviderStat
                     delayMs: 140,
                     child: Text(
                       r.isYearly ? 'Your year,\nin living rhythm.' : 'Your month,\nin focus.',
-                      style: t.display(
-                        size: 50,
-                        color: p.paper,
-                        height: 0.98,
-                        letterSpacing: -2.0,
-                      ),
+                      style: t.display(size: 50, color: p.paper, height: 0.98, letterSpacing: -2.0),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -163,14 +141,8 @@ class _Ch01OpeningState extends State<Ch01Opening> with SingleTickerProviderStat
                     active: widget.active,
                     delayMs: 240,
                     child: Text(
-                      r.isYearly
-                          ? 'Every report, quiet reading, and steady season — kept for ${r.memberName}.'
-                          : 'A calm snapshot of ${r.periodLabel} for ${r.memberName}.',
-                      style: t.editorial(
-                        size: 25,
-                        color: p.paper.withValues(alpha: 0.88),
-                        height: 1.18,
-                      ),
+                      '${r.memberName} · ${r.periodLabel}${r.through.isEmpty ? "" : " through ${r.through}"}${r.hasActivity ? "" : "\nNo records for this period."}',
+                      style: t.editorial(size: 25, color: p.paper.withValues(alpha: 0.88), height: 1.18),
                     ),
                   ),
                   const SizedBox(height: 28),
@@ -179,11 +151,7 @@ class _Ch01OpeningState extends State<Ch01Opening> with SingleTickerProviderStat
                     delayMs: 340,
                     child: Text(
                       '${r.totalCheckIns} check-ins · ${r.activeDays} active days',
-                      style: t.monoLabel(
-                        size: 12,
-                        color: p.paper.withValues(alpha: 0.68),
-                        letterSpacing: 1.1,
-                      ),
+                      style: t.monoLabel(size: 12, color: p.paper.withValues(alpha: 0.68), letterSpacing: 1.1),
                     ),
                   ),
                 ],
@@ -211,9 +179,9 @@ class _EditorialArcPainter extends CustomPainter {
         c,
         r,
         Paint()
-          ..color = (i.isEven ? color : accent).withValues(alpha: 0.16 - i * 0.025)
+          ..color = (i.isEven ? color : accent).withValues(alpha: 0.26 - i * 0.035)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.1,
+          ..strokeWidth = 1.4,
       );
     }
     // Single bright orbiting dot on arc 1

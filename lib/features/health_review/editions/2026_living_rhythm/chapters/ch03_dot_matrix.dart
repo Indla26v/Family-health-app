@@ -6,6 +6,7 @@ import '../../../../../ui/widgets/motion.dart';
 import '../../../data/health_review.dart';
 import '../../../edition_contract.dart';
 import '../../../engine/review_transitions.dart';
+import '../background_art.dart';
 
 /// Chapter 03 — Midnight Ink world: oversized split-flap Odometer numeral + a REAL
 /// 365-day (or 31-day) dot-matrix tapestry where every glowing dot is an actual logged day.
@@ -73,6 +74,7 @@ class _Ch03DotMatrixState extends State<Ch03DotMatrix> with SingleTickerProvider
       child: Stack(
         fit: StackFit.expand,
         children: [
+          ReviewBackgroundArt(motif: ReviewBackgroundMotif.weave, color: p.indigoBright),
           const GrainTextureOverlay(opacity: 0.045),
           SafeArea(
             child: Padding(
